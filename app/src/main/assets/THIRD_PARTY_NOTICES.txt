@@ -1,11 +1,11 @@
-MaobaoCat (猫包输入法)
+Cat Keyboard (猫咪输入法)
 Copyright 2026-2027 Maobao AI (X: @maobao_ai)
 Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
 ========================================================================
 TRADEMARK & BRAND NOTICE
 ========================================================================
-"MaobaoCat", "猫包输入法", "Maobao AI", "@maobao_ai", and the official
+"Cat Keyboard", "CatMi", "猫咪输入法", "猫包输入法", "MaobaoCat", "Maobao AI", "@maobao_ai", and the official
 App Icon are reserved brand assets of Maobao AI and are excluded from
 the Apache License 2.0 code grant (Section 6).
 

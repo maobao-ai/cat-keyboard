@@ -700,7 +700,7 @@ class MainActivity : AppCompatActivity() {
         val noticesText = runCatching {
             assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
         }.getOrElse {
-            "MaobaoCat (猫包输入法)\nCopyright 2026-2027 Maobao AI (X: @maobao_ai)\nLicensed under the Apache License, Version 2.0.\n\nThird-Party Attributions: jieba (MIT), pypinyin (MIT), pinyin-data (MIT), phrase-pinyin-data (MIT), Unicode Unihan Database, AndroidX & Material Components (Apache-2.0)."
+            "MaobaoCat (猫咪输入法)\nCopyright 2026-2027 Maobao AI (X: @maobao_ai)\nLicensed under the Apache License, Version 2.0.\n\nThird-Party Attributions: jieba (MIT), pypinyin (MIT), pinyin-data (MIT), phrase-pinyin-data (MIT), Unicode Unihan Database, AndroidX & Material Components (Apache-2.0)."
         }
         val scrollBox = ScrollView(this).apply {
             setPadding(dp(20f), dp(10f), dp(20f), dp(6f))
