@@ -1,4 +1,4 @@
-# 🐱 Cat Keyboard (`CatIME`) v1.0.0
+# 🐱 MaobaoCat — Offline Cat Keyboard (Android)
 
 [简体中文](README.md) | **English**
 
@@ -35,9 +35,9 @@
 1. Download the release-signed APK from [Releases v1.0.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.0.0):
    - **Direct APK Download**: [CatKeyboard-v1.0.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.0.0/CatKeyboard-v1.0.0.apk) (~4.8 MB · Android 7.0+ / API 24+)
 2. Tap the APK on your Android phone and allow installing unknown apps if prompted.
-3. Open **Cat Keyboard**:
-   - **Step 1**: Tap **Enable in System Settings** and turn on **Cat Keyboard**.
-   - **Step 2**: Return to the app (Step 2 unlocks automatically), tap **Switch to Cat Keyboard**, and select **Cat Keyboard**.
+3. Open **MaobaoCat**:
+   - **Step 1**: Tap **Enable in System Settings** and turn on **MaobaoCat**.
+   - **Step 2**: Return to the app (Step 2 unlocks automatically), tap **Switch to MaobaoCat**, and select **MaobaoCat**.
 4. Test right inside the **Live Typing Playground** (normal box + password blindfold box) or open any app!
 
 ---
@@ -54,7 +54,7 @@
 
 - **3-Layer Pure-Kotlin Offline Stack (Zero NDK, Zero Internet)**:
   1. **IME & Single-Canvas Keyboard (`CatInputMethodService` + `CatKeyboardView`)**: Single-Canvas key rendering firing on `ACTION_DOWN` (zero system key-preview popups blocking the paws), supporting English 26-Key, uppercase Pinyin 26-Key, T9 Pinyin 9-Grid, and pure ASCII numeric/decimal fields.
-  2. **Offline Pinyin + T9 + Emoji Engine (`OfflinePinyinEngine`)**: Pre-indexed 3,757 chars + phrases + emoji associations supporting both full Pinyin and T9 digit-to-syllable filtering.
+  2. **Offline Pinyin + Viterbi Sentence + T9 + Emoji Engine (`OfflinePinyinEngine`)**: 85,000+ offline phrases & 13,311 per-reading characters with DAG/Viterbi continuous typing, 4-group fuzzy Pinyin, local SQLite self-learning, clipboard/quick phrases, and T9 digit-to-syllable filtering.
   3. **Procedural Cat Overlay (`CatOverlayView` + `CatVectorDrawer`)**: Non-intercepting transparent Canvas layer driving all 4 vector cat breeds at 60/120fps.
 - **4 Tricks That Make the Cat Feel Alive**:
   - **Dual-Paw Scheduler & Whip Curve**: Dispatches the idle paw on rapid taps for simultaneous dual strikes; 38ms snap strike + 120ms quadratic Bezier whip retraction.
@@ -82,3 +82,10 @@ cd cat-keyboard
 ./gradlew assembleRelease
 # Release APK: app/build/outputs/apk/release/app-release.apk
 ```
+
+---
+
+## 📄 License & Brand Notice
+
+- Source code in this repository is licensed under the [Apache License 2.0](LICENSE). Attribution notices are listed in [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (and bundled in-app under **Licenses**).
+- **Trademarks & Brand Assets (All Rights Reserved)**: The names "MaobaoCat", "猫包输入法", "Maobao AI", the official App Icon, and `@maobao_ai` branding are not covered by the Apache-2.0 code license and may not be used to impersonate the official app on app stores or other distribution channels.

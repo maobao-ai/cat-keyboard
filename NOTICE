@@ -1,0 +1,17 @@
+MaobaoCat (猫包输入法) for Android
+Copyright 2026-2027 Maobao AI (X: @maobao_ai)
+
+This product includes software developed by Maobao AI (https://x.com/maobao_ai).
+
+Brand & Trademark Notice (Apache License 2.0, Section 6):
+The names "MaobaoCat", "猫包输入法", "Maobao AI", "@maobao_ai", and the
+official App Icon are reserved brand assets and are not granted under
+the Apache License 2.0.
+
+Third-Party Software & Lexicon Attributions (see THIRD_PARTY_NOTICES.md for full texts):
+- jieba (https://github.com/fxsjy/jieba) — MIT License, Copyright (c) 2012 Sun Junyi (fxsjy)
+- pypinyin (https://github.com/mozillazg/python-pinyin) — MIT License, Copyright (c) 2016 mozillazg, 闲耘
+- pinyin-data (https://github.com/mozillazg/pinyin-data) — MIT License, Copyright (c) mozillazg
+- phrase-pinyin-data (https://github.com/mozillazg/phrase-pinyin-data) — MIT License, Copyright (c) mozillazg
+- Unicode Unihan Database (https://www.unicode.org/charts/unihan.html) — Unicode License v3, Copyright (c) Unicode, Inc.
+- AndroidX & Material Components for Android — Apache License 2.0, Copyright (c) The Android Open Source Project

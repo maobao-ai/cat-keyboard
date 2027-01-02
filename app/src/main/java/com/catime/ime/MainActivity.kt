@@ -1,5 +1,6 @@
 package com.catime.ime
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -23,12 +24,17 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowInsetsControllerCompat
 import com.catime.cat.CatExpression
 import com.catime.cat.CatSkin
 import com.catime.cat.CatSkinStore
 import com.catime.cat.CatVectorDrawer
+import com.catime.clipboard.ClipboardStore
+import com.catime.pinyin.OfflinePinyinEngine
 
 /**
  * Interactive minimalist cat mascot perched on the onboarding header.
@@ -108,6 +114,10 @@ private class HeroCatView(context: Context) : View(context) {
  */
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_OPEN_ADD_PHRASE = "extra_open_add_phrase"
+    }
+
     private lateinit var heroCat: HeroCatView
     private lateinit var langPill: TextView
     private lateinit var titleText: TextView
@@ -130,9 +140,56 @@ class MainActivity : AppCompatActivity() {
     private lateinit var playgroundTitle: TextView
     private lateinit var normalInput: EditText
     private lateinit var pwdInput: EditText
+    private lateinit var fuzzyRowTitle: TextView
+    private lateinit var fuzzyRowSub: TextView
+    private lateinit var fuzzyTogglePill: TextView
+    private lateinit var lexiconRowTitle: TextView
+    private lateinit var lexiconStatsText: TextView
+    private lateinit var lexiconManagePill: TextView
+    private lateinit var licensePill: TextView
 
     private val skinCardMap = LinkedHashMap<CatSkin, Pair<LinearLayout, TextView>>()
     private var prefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private lateinit var lexiconEngine: OfflinePinyinEngine
+
+    private val importDictLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data ?: return@registerForActivityResult
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        Thread {
+            val count = runCatching {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    lexiconEngine.importOfflineDictionary(stream)
+                } ?: 0
+            }.getOrDefault(0)
+            CatSkinStore.notifyLexiconChanged(this)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val msg = if (count > 0) "成功导入 $count 条离线词条" else "未识别到有效词条（支持 Rime .dict.yaml / .tsv / .txt）"
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                refreshLexiconStats()
+            }
+        }.start()
+    }
+
+    private val exportDictLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data ?: return@registerForActivityResult
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        Thread {
+            val count = runCatching {
+                contentResolver.openOutputStream(uri)?.use { stream ->
+                    lexiconEngine.exportUserDictionary(stream)
+                } ?: 0
+            }.getOrDefault(0)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                Toast.makeText(this, "已本地备份 $count 条个人词条", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
 
     private val d: Float get() = resources.displayMetrics.density
     private fun dp(v: Float): Int = (v * d).toInt()
@@ -147,6 +204,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val currentSkin = CatSkinStore.getSkin(this)
+        lexiconEngine = OfflinePinyinEngine(this)
         val pageBg = Color.parseColor("#F6F7FA")
         val scroll = ScrollView(this).apply {
             setBackgroundColor(pageBg)
@@ -407,15 +465,104 @@ class MainActivity : AppCompatActivity() {
         playCard.addView(pwdInput)
         root.addView(playCard)
 
-        // ---- 5. Static Creator Signature Pill ----
-        val authorPill = LinearLayout(this).apply {
+        // ---- 4.5 Minimalist Pinyin & Offline Lexicon Card (clean 2-row list, advanced ops in dialog) ----
+        val lexCard = makeCard()
+
+        val fuzzyRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14f), dp(7f), dp(14f), dp(7f))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#ECEFF5"))
-                cornerRadius = dpF(20f)
+            setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
+            setOnClickListener { showFuzzyPinyinDialog() }
+        }
+        val fuzzyTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10f)
             }
+        }
+        fuzzyRowTitle = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextColor(Color.parseColor("#16181D"))
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        fuzzyRowSub = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.parseColor("#868D9C"))
+            setPadding(0, dp(2f), 0, 0)
+            maxLines = 1
+        }
+        fuzzyTextCol.addView(fuzzyRowTitle)
+        fuzzyTextCol.addView(fuzzyRowSub)
+
+        fuzzyTogglePill = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+        }
+        fuzzyRow.addView(fuzzyTextCol)
+        fuzzyRow.addView(fuzzyTogglePill)
+
+        val lexDivider = View(this).apply {
+            setBackgroundColor(Color.parseColor("#F0F2F6"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1f)
+            ).apply {
+                marginStart = dp(16f)
+                marginEnd = dp(16f)
+            }
+        }
+
+        val lexiconRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
+            setOnClickListener { showLexiconManageDialog() }
+        }
+        val lexTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10f)
+            }
+        }
+        lexiconRowTitle = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextColor(Color.parseColor("#16181D"))
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        lexiconStatsText = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.parseColor("#868D9C"))
+            setPadding(0, dp(2f), 0, 0)
+            maxLines = 1
+        }
+        lexTextCol.addView(lexiconRowTitle)
+        lexTextCol.addView(lexiconStatsText)
+
+        lexiconManagePill = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(Color.parseColor("#4B5160"))
+            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F1F3F7"))
+                cornerRadius = dpF(14f)
+            }
+        }
+        lexiconRow.addView(lexTextCol)
+        lexiconRow.addView(lexiconManagePill)
+
+        lexCard.addView(fuzzyRow)
+        lexCard.addView(lexDivider)
+        lexCard.addView(lexiconRow)
+        root.addView(lexCard)
+
+        // ---- 5. Creator Signature & Open Source Licenses Row ----
+        val footerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -424,13 +571,40 @@ class MainActivity : AppCompatActivity() {
                 bottomMargin = dp(4f)
             }
         }
+        val authorPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13f), dp(7f), dp(13f), dp(7f))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#ECEFF5"))
+                cornerRadius = dpF(20f)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8f) }
+        }
         authorPill.addView(TextView(this).apply {
             text = "Crafted by  X: @maobao_ai"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(Color.parseColor("#4B5160"))
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         })
-        root.addView(authorPill)
+        licensePill = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.parseColor("#16181D"))
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setPadding(dp(13f), dp(7f), dp(13f), dp(7f))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dpF(20f)
+                setStroke(dp(1f), Color.parseColor("#DCE0E8"))
+            }
+            setOnClickListener { showOpenSourceLicensesDialog() }
+        }
+        footerRow.addView(authorPill)
+        footerRow.addView(licensePill)
+        root.addView(footerRow)
 
         scroll.addView(root)
         setContentView(scroll)
@@ -443,6 +617,49 @@ class MainActivity : AppCompatActivity() {
             onSkinChanged = { newSkin -> runOnUiThread { applySelectedSkinUI(newSkin) } },
             onLanguageChanged = { runOnUiThread { applyLocalization() } }
         )
+
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADD_PHRASE, false) == true) {
+            window.decorView.post { showAddQuickPhraseDialog() }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADD_PHRASE, false) == true) {
+            showAddQuickPhraseDialog()
+        }
+    }
+
+    private fun styleRoundedDialog(dialog: AlertDialog) {
+        dialog.window?.setBackgroundDrawable(
+            GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dpF(20f)
+            }
+        )
+    }
+
+    private fun showAddQuickPhraseDialog() {
+        val copy = AppStrings.current(this)
+        val input = EditText(this).apply {
+            hint = copy.clipAddPhraseHint
+            minLines = 2
+            maxLines = 5
+            setPadding(dp(16f), dp(12f), dp(16f), dp(12f))
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(copy.clipAddPhrase.removePrefix("+ ").trim())
+            .setView(input)
+            .setPositiveButton(copy.keyConfirm) { _, _ ->
+                val text = input.text?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty()) {
+                    ClipboardStore.getInstance(this).addQuickPhrase(text)
+                    Toast.makeText(this, "${copy.tabPhrases} +1 ✓", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(if (copy.lang == UiLanguage.ZH) "取消" else "Cancel", null)
+            .show()
+        styleRoundedDialog(dlg)
     }
 
     override fun onDestroy() {
@@ -465,10 +682,281 @@ class MainActivity : AppCompatActivity() {
         playgroundTitle.text = copy.playgroundTitle
         normalInput.hint = copy.playgroundNormalHint
         pwdInput.hint = copy.playgroundPwdHint
+        fuzzyRowTitle.text = copy.setFuzzyPinyin
+        fuzzyRowSub.text = copy.lexiconFuzzyLabel
+        lexiconRowTitle.text = copy.lexiconTitle
+        lexiconManagePill.text = if (copy.lang == UiLanguage.ZH) "管理" else "Manage"
+        licensePill.text = copy.licenseButton
         for ((skin, pair) in skinCardMap) {
             pair.second.text = AppStrings.catName(skin, copy.lang)
         }
+        refreshLexiconStats()
         refreshStatus()
+    }
+
+    private fun showOpenSourceLicensesDialog() {
+        val copy = AppStrings.current(this)
+        val isZh = (copy.lang == UiLanguage.ZH)
+        val noticesText = runCatching {
+            assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrElse {
+            "MaobaoCat (猫包输入法)\nCopyright 2026-2027 Maobao AI (X: @maobao_ai)\nLicensed under the Apache License, Version 2.0.\n\nThird-Party Attributions: jieba (MIT), pypinyin (MIT), pinyin-data (MIT), phrase-pinyin-data (MIT), Unicode Unihan Database, AndroidX & Material Components (Apache-2.0)."
+        }
+        val scrollBox = ScrollView(this).apply {
+            setPadding(dp(20f), dp(10f), dp(20f), dp(6f))
+        }
+        val tv = TextView(this).apply {
+            text = noticesText
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(Color.parseColor("#373D4A"))
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }
+        scrollBox.addView(tv)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(copy.licenseTitle)
+            .setView(scrollBox)
+            .setPositiveButton(if (isZh) "关闭" else "Close", null)
+            .show()
+        styleRoundedDialog(dlg)
+    }
+
+    private fun showFuzzyPinyinDialog() {
+        val copy = AppStrings.current(this)
+        val isZh = (copy.lang == UiLanguage.ZH)
+        val labels = if (isZh) {
+            arrayOf(
+                "平翘舌（z↔zh, c↔ch, s↔sh）",
+                "前后鼻音（an↔ang, en↔eng, in↔ing）",
+                "鼻边音（n↔l）",
+                "唇齿音（f↔h）"
+            )
+        } else {
+            arrayOf(
+                "Flat / Retroflex (z↔zh, c↔ch, s↔sh)",
+                "Front / Back Nasal (an↔ang, en↔eng, in↔ing)",
+                "Nasal / Lateral (n↔l)",
+                "Labiodental (f↔h)"
+            )
+        }
+        val flags = intArrayOf(
+            CatSkinStore.FUZZY_FLAT_RETROFLEX,
+            CatSkinStore.FUZZY_NASAL,
+            CatSkinStore.FUZZY_N_L,
+            CatSkinStore.FUZZY_F_H
+        )
+        var curMask = CatSkinStore.getFuzzyPinyinMask(this)
+        val checked = BooleanArray(flags.size) { i -> (curMask and flags[i]) != 0 }
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(copy.setFuzzyPinyin)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                curMask = if (isChecked) curMask or flags[which] else curMask and flags[which].inv()
+            }
+            .setPositiveButton(copy.keyConfirm) { _, _ ->
+                CatSkinStore.setFuzzyPinyinMask(this, curMask)
+                refreshLexiconStats()
+            }
+            .setNegativeButton(if (isZh) "取消" else "Cancel", null)
+            .show()
+        styleRoundedDialog(dlg)
+    }
+
+    private fun showLexiconManageDialog() {
+        val copy = AppStrings.current(this)
+        val isZh = (copy.lang == UiLanguage.ZH)
+        val stats = lexiconEngine.userStore.getStats()
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), dp(4f))
+        }
+
+        // Crisp 3-pill stats row (zero awkward wrap!)
+        val metricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        }
+        fun addMetricPill(label: String, value: String) {
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(6f), dp(7f), dp(6f), dp(7f))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#F5F6FA"))
+                    cornerRadius = dpF(10f)
+                }
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(3f), 0, dp(3f), 0)
+                }
+            }
+            pill.addView(TextView(this).apply {
+                text = value
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setTextColor(Color.parseColor("#16181D"))
+            })
+            pill.addView(TextView(this).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setTextColor(Color.parseColor("#868D9C"))
+                setPadding(0, dp(1f), 0, 0)
+            })
+            metricsRow.addView(pill)
+        }
+        addMetricPill(if (isZh) "内置词库" else "Built-in", "85,000+")
+        addMetricPill(if (isZh) "自学习词" else "Learned", stats.learnedCount.toString())
+        addMetricPill(if (isZh) "已导入词" else "Imported", stats.importedCount.toString())
+        box.addView(metricsRow)
+
+        // Flush-left single-line privacy note (no full-width parenthesis indent)
+        box.addView(TextView(this).apply {
+            text = if (isZh) "纯本机离线存储 · 0 联网权限" else "100% local offline · Zero network permission"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(Color.parseColor("#868D9C"))
+            setPadding(dp(4f), 0, 0, dp(12f))
+        })
+
+        var dialog: AlertDialog? = null
+        fun addActionItem(title: String, sub: String, danger: Boolean = false, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14f), dp(12f), dp(12f), dp(12f))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(if (danger) "#FFF4F6" else "#F5F6FA"))
+                    cornerRadius = dpF(12f)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8f) }
+                setOnClickListener {
+                    dialog?.dismiss()
+                    onClick()
+                }
+            }
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8f)
+                }
+            }
+            textCol.addView(TextView(this).apply {
+                text = title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (danger) "#D94469" else "#16181D"))
+            })
+            textCol.addView(TextView(this).apply {
+                text = sub
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextColor(Color.parseColor("#7D8594"))
+                setPadding(0, dp(2f), 0, 0)
+                maxLines = 1
+            })
+            val chevron = TextView(this).apply {
+                text = "›"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                setTextColor(Color.parseColor(if (danger) "#E58DA3" else "#B2B8C4"))
+            }
+            row.addView(textCol)
+            row.addView(chevron)
+            box.addView(row)
+        }
+
+        addActionItem(
+            title = copy.lexiconImport,
+            sub = if (isZh) "支持 Rime .dict.yaml / .tsv / .txt，纯本地解析" else "Supports Rime .dict.yaml / .tsv / .txt locally"
+        ) {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            importDictLauncher.launch(intent)
+        }
+
+        addActionItem(
+            title = copy.lexiconExport,
+            sub = if (isZh) "导出为本地 .tsv 文件，换机不丢失习惯词" else "Export learned words as local .tsv backup"
+        ) {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TITLE, "catime-user-dict.tsv")
+            }
+            exportDictLauncher.launch(intent)
+        }
+
+        addActionItem(
+            title = copy.lexiconClearLearned,
+            sub = if (isZh) "清除自学习词与搭配记忆，不影响内置词库" else "Erase learned words & bigrams, keeps built-in dict",
+            danger = true
+        ) {
+            confirmClearLearnedWords()
+        }
+
+        dialog = AlertDialog.Builder(this)
+            .setTitle(copy.lexiconTitle)
+            .setView(box)
+            .setNegativeButton(if (isZh) "关闭" else "Close", null)
+            .show()
+        dialog?.let { styleRoundedDialog(it) }
+    }
+
+    private fun confirmClearLearnedWords() {
+        val copy = AppStrings.current(this)
+        val isZh = (copy.lang == UiLanguage.ZH)
+        val stats = lexiconEngine.userStore.getStats()
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(if (isZh) "确认清空学习词？" else "Reset Learned Words?")
+            .setMessage(
+                if (isZh) {
+                    "将清除本机已自动学习的 ${stats.learnedCount} 个词条与 ${stats.bigramCount} 条搭配记忆，此操作不可撤销。"
+                } else {
+                    "This will permanently erase ${stats.learnedCount} learned words and ${stats.bigramCount} bigrams on this device."
+                }
+            )
+            .setPositiveButton(if (isZh) "确认清空" else "Reset") { _, _ ->
+                lexiconEngine.clearLearnedUserDictionary()
+                CatSkinStore.notifyLexiconChanged(this)
+                Toast.makeText(this, if (isZh) "已清空本地学习记录" else "Learned words cleared", Toast.LENGTH_SHORT).show()
+                refreshLexiconStats()
+            }
+            .setNegativeButton(if (isZh) "取消" else "Cancel", null)
+            .show()
+        styleRoundedDialog(dlg)
+    }
+
+    private fun refreshLexiconStats() {
+        val copy = AppStrings.current(this)
+        val mask = CatSkinStore.getFuzzyPinyinMask(this)
+        val activeGroups = Integer.bitCount(mask)
+        fuzzyTogglePill.text = when {
+            activeGroups == 0 -> copy.stateOff
+            activeGroups == 4 -> copy.stateOn
+            copy.lang == UiLanguage.ZH -> "已开 ${activeGroups} 项"
+            else -> "$activeGroups/4 On"
+        }
+        fuzzyTogglePill.setTextColor(if (activeGroups > 0) Color.WHITE else Color.parseColor("#6B7280"))
+        fuzzyTogglePill.background = GradientDrawable().apply {
+            setColor(Color.parseColor(if (activeGroups > 0) "#E5587B" else "#F1F3F7"))
+            cornerRadius = dpF(14f)
+        }
+        val stats = lexiconEngine.userStore.getStats()
+        val extra = if (stats.importedCount > 0) {
+            if (copy.lang == UiLanguage.ZH) " · 已导入 ${stats.importedCount}" else " · Imported ${stats.importedCount}"
+        } else {
+            ""
+        }
+        lexiconStatsText.text = if (copy.lang == UiLanguage.ZH) {
+            "内置 85,000+ 词 · 已自动学习 ${stats.learnedCount} 词$extra"
+        } else {
+            "85,000+ built-in · Learned ${stats.learnedCount}$extra"
+        }
     }
 
     private fun applySelectedSkinUI(selected: CatSkin) {

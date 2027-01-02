@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">猫咪输入法</string>
-    <string name="ime_name">猫咪输入法</string>
-    <string name="subtype_en_us">英文（猫咪键盘）</string>
-    <string name="subtype_zh_cn">中文拼音（猫咪键盘）</string>
+    <string name="app_name">猫包输入法</string>
+    <string name="ime_name">猫包输入法</string>
+    <string name="subtype_en_us">英文（猫包键盘）</string>
+    <string name="subtype_zh_cn">中文拼音（猫包键盘）</string>
 </resources>

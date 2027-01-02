@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Cat Keyboard</string>
-    <string name="ime_name">Cat Keyboard</string>
-    <string name="subtype_en_us">English (Cat Keyboard)</string>
-    <string name="subtype_zh_cn">Chinese Pinyin (Cat Keyboard)</string>
+    <string name="app_name">MaobaoCat</string>
+    <string name="ime_name">MaobaoCat</string>
+    <string name="subtype_en_us">English (MaobaoCat)</string>
+    <string name="subtype_zh_cn">Chinese Pinyin (MaobaoCat)</string>
 </resources>

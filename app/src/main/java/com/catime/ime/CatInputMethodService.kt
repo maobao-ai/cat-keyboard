@@ -1,21 +1,27 @@
 package com.catime.ime
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.catime.audio.CatSoundEngine
 import com.catime.cat.CatSkinStore
 import com.catime.cat.KeyboardLayoutMode
+import com.catime.clipboard.ClipboardStore
 import com.catime.pinyin.Candidate
 import com.catime.pinyin.OfflinePinyinEngine
 
@@ -25,51 +31,132 @@ import com.catime.pinyin.OfflinePinyinEngine
  */
 class CatInputMethodService : InputMethodService() {
 
+    private data class SelectedStep(
+        val text: String,
+        val consumedRaw: String
+    )
+
     private lateinit var pinyinEngine: OfflinePinyinEngine
     private lateinit var soundEngine: CatSoundEngine
+    private lateinit var clipboardStore: ClipboardStore
+    private var clipboardManager: ClipboardManager? = null
+    private var clipListener: ClipboardManager.OnPrimaryClipChangedListener? = null
+    private var lastClipTimestampMs: Long = -1L
+    private var lastClipHash: Int = 0
+    private var recentClipText: String? = null
+    private var recentClipCapturedAtMs: Long = 0L
+
     private var container: CatKeyboardContainer? = null
     private var skinPrefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     private val composingBuffer = StringBuilder()
+    private val selectedSteps = ArrayList<SelectedStep>()
     private var pinnedT9Syllable: String? = null
     private var currentCandidates: List<Candidate> = emptyList()
     private var defaultActionLabel: String = "发送"
     private var currentImeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED
     private var isPasswordField: Boolean = false
 
+    // Host InputConnection composing synchronization state (prevents async ghost pinyin on cursor)
+    private var hostHasActiveComposing: Boolean = false
+    private var lastSentComposingText: String = ""
+    private var lastHostEditUptimeMs: Long = 0L
+
     private val t9PunctCycle = listOf("，", "。", "？", "！", "@", ".")
     private var t9PunctIndex = 0
     private var lastT9PunctTapMs = 0L
     private var lastEnglishSpaceMs = 0L
 
+    private fun hasActiveComposing(): Boolean = composingBuffer.isNotEmpty() || selectedSteps.isNotEmpty()
+
+    private fun selectedPrefixText(): String =
+        if (selectedSteps.isEmpty()) "" else selectedSteps.joinToString("") { it.text }
+
     override fun onCreate() {
         super.onCreate()
         pinyinEngine = OfflinePinyinEngine(this)
         soundEngine = CatSoundEngine(this)
+        clipboardStore = ClipboardStore.getInstance(this)
         Thread { pinyinEngine.ensureLoaded() }.start()
+        setupClipboardMonitor()
         skinPrefListener = CatSkinStore.registerListener(
             context = this,
             onSkinChanged = { newSkin -> container?.setCatSkin(newSkin) },
             onLanguageChanged = {
                 container?.refreshLocalization()
                 refreshActionLabelForCurrentCopy()
+            },
+            onFuzzyChanged = { mask ->
+                pinyinEngine.fuzzyPinyinMask = mask
+                if (hasActiveComposing()) refreshCandidates()
+            },
+            onLexiconChanged = {
+                Thread { pinyinEngine.reloadUserLexicon() }.start()
             }
         )
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    private fun setupClipboardMonitor() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboardManager = cm
+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
+            captureSystemClipboard(fromListener = true)
+        }
+        clipListener = listener
+        runCatching { cm.addPrimaryClipChangedListener(listener) }
+    }
+
+    private fun captureSystemClipboard(fromListener: Boolean) {
+        if (isPasswordField || !CatSkinStore.isClipboardEnabled(this)) return
+        val cm = clipboardManager ?: return
+        runCatching {
+            val desc = cm.primaryClipDescription ?: return
+            // Avoid redundant getPrimaryClip() reads on Android 12+ unless timestamp actually advanced
+            val ts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) desc.timestamp else 0L
+            if (!fromListener && ts > 0L && ts == lastClipTimestampMs) return
+
+            // Privacy guardrail: skip Android 13+ sensitive/password manager copies
+            val extras = desc.extras
+            val isSensitive = extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true ||
+                extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+            if (isSensitive) {
+                if (ts > 0L) lastClipTimestampMs = ts
+                return
+            }
+
+            if (!cm.hasPrimaryClip()) return
+            val clip = cm.primaryClip ?: return
+            if (clip.itemCount <= 0) return
+            val raw = clip.getItemAt(0).coerceToText(this)?.toString()?.trim() ?: return
+            if (raw.isEmpty()) return
+
+            if (ts > 0L) lastClipTimestampMs = ts
+            val hash = raw.hashCode()
+            if (!fromListener && hash == lastClipHash) return
+            lastClipHash = hash
+
+            clipboardStore.addClip(raw)
+            recentClipText = raw
+            recentClipCapturedAtMs = System.currentTimeMillis()
+            container?.onClipboardUpdated(raw)
+        }
+    }
+
     override fun onCreateInputView(): View {
-        val root = CatKeyboardContainer(this, soundEngine)
+        val root = CatKeyboardContainer(this, soundEngine, clipboardStore)
         root.callbacks = object : CatKeyboardContainer.HostCallbacks {
             override fun onKeyPressed(key: KeySpec) = handleKey(key)
             override fun onCandidateSelected(candidate: Candidate) = commitCandidate(candidate)
+            override fun onCandidateLongPressed(candidate: Candidate): Boolean = handleCandidateLongPress(candidate)
+            override fun onUndoSelectedStepRequested() = undoLastSelectedStep()
             override fun onDirectTextInsert(text: String) {
-                commitComposingIfNeeded()
-                currentInputConnection?.commitText(text, 1)
+                commitBestComposingIfNeeded()
+                commitHostText(currentInputConnection, text)
             }
             override fun onLayoutModeChanged(mode: KeyboardLayoutMode) {
-                resetComposing()
+                resetComposing(clearTextInHost = true)
             }
             override fun onSwitchImeRequested() {
                 val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -83,6 +170,19 @@ class CatInputMethodService : InputMethodService() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 startActivity(intent)
+            }
+            override fun onOpenAddPhraseRequested() {
+                val intent = Intent(this@CatInputMethodService, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(MainActivity.EXTRA_OPEN_ADD_PHRASE, true)
+                }
+                startActivity(intent)
+            }
+            override fun onSyncClipboardRequested() {
+                captureSystemClipboard(fromListener = false)
+            }
+            override fun onRecentCopyDismissed() {
+                recentClipText = null
             }
             override fun onThemeChanged(isDark: Boolean, backgroundColor: Int) {
                 syncSystemNavBar(isDark, backgroundColor)
@@ -112,11 +212,20 @@ class CatInputMethodService : InputMethodService() {
         super.onStartInputView(info, restarting)
         lastT9PunctTapMs = 0L
         lastEnglishSpaceMs = 0L
-        resetComposing()
+        // Starting a new input session: clear local composing state without deleting text in new editor
+        clearComposingInternal(finishInHost = false, clearTextInHost = false)
         container?.refreshLocalization()
         applyEditorInfo(info)
         container?.setCatSkin(CatSkinStore.getSkin(this))
         container?.let { syncSystemNavBar(it.isDarkTheme(), it.getCurrentThemeBackground()) }
+        captureSystemClipboard(fromListener = false)
+        // Show 60-second recent-copy quick paste pill when returning to a non-password field
+        val recent = recentClipText
+        if (!isPasswordField && recent != null && (System.currentTimeMillis() - recentClipCapturedAtMs) <= 60_000L) {
+            container?.showRecentCopySuggestion(recent)
+        } else {
+            container?.dismissRecentCopySuggestion()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -134,12 +243,22 @@ class CatInputMethodService : InputMethodService() {
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (composingBuffer.isNotEmpty()) {
-            val noComposingInHost = (candidatesStart == -1 && candidatesEnd == -1)
-            val cursorLeftComposing = (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)
-            if (noComposingInHost || cursorLeftComposing) {
-                clearComposingInternal(finishInHost = false)
-            }
+        if (!hasActiveComposing()) return
+
+        val elapsed = SystemClock.uptimeMillis() - lastHostEditUptimeMs
+        if (elapsed < 160L) return
+
+        val noComposingInHost = (candidatesStart == -1 && candidatesEnd == -1)
+        val selectionRangeActive = (newSelStart != newSelEnd)
+        val cursorLeftComposing = (candidatesStart >= 0 && candidatesEnd >= candidatesStart) &&
+            (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)
+        // Host Undo / field clear: composing span vanished AND either cursor jumped backward or quiet window passed
+        val externalClearOrUndo = noComposingInHost && (newSelStart < oldSelStart || elapsed >= 360L)
+
+        if (selectionRangeActive || cursorLeftComposing || externalClearOrUndo) {
+            // Host app moved cursor, cleared text, or triggered external Undo:
+            // ALWAYS finish composing in host if still open so raw pinyin never remains stuck on cursor.
+            clearComposingInternal(finishInHost = !noComposingInHost, clearTextInHost = false)
         }
     }
 
@@ -152,14 +271,47 @@ class CatInputMethodService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        isPasswordField = false
         container?.onHideCleanup()
-        resetComposing()
+        // Finish any open composing span cleanly when keyboard closes
+        clearComposingInternal(finishInHost = hostHasActiveComposing, clearTextInHost = false)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        clipListener?.let { l -> runCatching { clipboardManager?.removePrimaryClipChangedListener(l) } }
         skinPrefListener?.let { CatSkinStore.unregisterListener(this, it) }
         soundEngine.release()
+    }
+
+    private fun setHostComposing(ic: InputConnection?, text: String) {
+        ic ?: return
+        lastHostEditUptimeMs = SystemClock.uptimeMillis()
+        ic.beginBatchEdit()
+        if (text.isEmpty()) {
+            if (hostHasActiveComposing) {
+                ic.commitText("", 1)
+                ic.finishComposingText()
+            }
+            hostHasActiveComposing = false
+            lastSentComposingText = ""
+        } else {
+            ic.setComposingText(text, 1)
+            hostHasActiveComposing = true
+            lastSentComposingText = text
+        }
+        ic.endBatchEdit()
+    }
+
+    private fun commitHostText(ic: InputConnection?, text: String) {
+        ic ?: return
+        lastHostEditUptimeMs = SystemClock.uptimeMillis()
+        ic.beginBatchEdit()
+        ic.commitText(text, 1)
+        ic.finishComposingText()
+        ic.endBatchEdit()
+        hostHasActiveComposing = false
+        lastSentComposingText = ""
     }
 
     private fun applyEditorInfo(info: EditorInfo?) {
@@ -212,7 +364,28 @@ class CatInputMethodService : InputMethodService() {
     private fun updateActionButtonLabel() {
         val kb = container?.keyboardView ?: return
         val copy = AppStrings.current(this)
-        kb.setActionLabel(if (composingBuffer.isNotEmpty()) copy.keyConfirm else defaultActionLabel)
+        val label = if (hasActiveComposing()) {
+            if (kb.getLayoutMode() == KeyboardLayoutMode.PINYIN_26) copy.keyConfirm else copy.keyConfirm
+        } else {
+            defaultActionLabel
+        }
+        kb.setActionLabel(label)
+    }
+
+    private fun undoLastSelectedStep() {
+        if (selectedSteps.isEmpty()) return
+        val popped = selectedSteps.removeAt(selectedSteps.lastIndex)
+        composingBuffer.insert(0, popped.consumedRaw)
+        pinnedT9Syllable = null
+        refreshCandidates()
+    }
+
+    private fun handleCandidateLongPress(candidate: Candidate): Boolean {
+        if (candidate.isEmoji) return false
+        pinyinEngine.removeUserWord(candidate.text)
+        Toast.makeText(this, "已重置词频: ${candidate.text}", Toast.LENGTH_SHORT).show()
+        refreshCandidates()
+        return true
     }
 
     private fun handleKey(key: KeySpec) {
@@ -229,8 +402,9 @@ class CatInputMethodService : InputMethodService() {
                     composingBuffer.append(ch.lowercase())
                     refreshCandidates()
                 } else {
-                    commitComposingIfNeeded()
-                    ic.commitText(ch, 1)
+                    // Chinese punctuation typed while composing commits top Chinese candidate first!
+                    commitBestComposingIfNeeded()
+                    commitHostText(ic, ch)
                     if (kb.isShift() && mode == KeyboardLayoutMode.ENGLISH_26) {
                         kb.setShift(false)
                     }
@@ -255,37 +429,53 @@ class CatInputMethodService : InputMethodService() {
             }
 
             KeyCode.T9_PUNCT -> {
-                commitComposingIfNeeded()
+                commitBestComposingIfNeeded()
                 val now = System.currentTimeMillis()
                 val prevPunct = t9PunctCycle[t9PunctIndex]
                 val before = ic.getTextBeforeCursor(prevPunct.length, 0)?.toString()
                 if (now - lastT9PunctTapMs < 650L && before == prevPunct) {
                     // Multi-tap cycling on T9 '1' key: ， -> 。 -> ？ -> ！ -> @ -> .
                     t9PunctIndex = (t9PunctIndex + 1) % t9PunctCycle.size
+                    ic.beginBatchEdit()
                     ic.deleteSurroundingText(prevPunct.length, 0)
                     ic.commitText(t9PunctCycle[t9PunctIndex], 1)
+                    ic.endBatchEdit()
                 } else {
                     t9PunctIndex = 0
-                    ic.commitText(t9PunctCycle[0], 1)
+                    commitHostText(ic, t9PunctCycle[0])
                 }
                 lastT9PunctTapMs = now
             }
 
             KeyCode.CLEAR_COMPOSING -> {
-                resetComposing()
+                resetComposing(clearTextInHost = true)
             }
 
             KeyCode.COMMA -> {
-                commitComposingIfNeeded()
-                ic.commitText(key.value, 1)
+                // Mainstream Chinese IME habit: typing comma while composing commits top Chinese candidate + ，!
+                commitBestComposingIfNeeded()
+                commitHostText(ic, key.value)
             }
 
             KeyCode.BACKSPACE -> {
                 if (composingBuffer.isNotEmpty()) {
                     composingBuffer.deleteCharAt(composingBuffer.length - 1)
                     pinnedT9Syllable = null
+                    if (composingBuffer.isEmpty() && selectedSteps.isNotEmpty()) {
+                        // Pop the last selected prefix step back to raw pinyin so user can re-pick!
+                        val popped = selectedSteps.removeAt(selectedSteps.lastIndex)
+                        composingBuffer.append(popped.consumedRaw)
+                    }
                     refreshCandidates()
+                } else if (selectedSteps.isNotEmpty()) {
+                    undoLastSelectedStep()
                 } else {
+                    // Safety net: ensure no residual composing span blocks deleteSurroundingText
+                    if (hostHasActiveComposing) {
+                        ic.finishComposingText()
+                        hostHasActiveComposing = false
+                        lastSentComposingText = ""
+                    }
                     val selected = ic.getSelectedText(0)
                     if (!selected.isNullOrEmpty()) {
                         ic.commitText("", 1)
@@ -296,8 +486,12 @@ class CatInputMethodService : InputMethodService() {
             }
 
             KeyCode.SPACE -> {
-                if (composingBuffer.isNotEmpty() && currentCandidates.isNotEmpty()) {
-                    commitCandidate(currentCandidates[0])
+                if (hasActiveComposing()) {
+                    if (currentCandidates.isNotEmpty()) {
+                        commitCandidate(currentCandidates[0])
+                    } else {
+                        commitRawComposing()
+                    }
                 } else if (mode == KeyboardLayoutMode.ENGLISH_26 && !isPasswordField) {
                     // Classic English typing ergonomics: double-tap space within 420ms -> ". "
                     val now = System.currentTimeMillis()
@@ -306,8 +500,10 @@ class CatInputMethodService : InputMethodService() {
                         before != null && before.length == 2 &&
                         before[1] == ' ' && before[0].isLetterOrDigit()
                     ) {
+                        ic.beginBatchEdit()
                         ic.deleteSurroundingText(1, 0)
                         ic.commitText(". ", 1)
+                        ic.endBatchEdit()
                         lastEnglishSpaceMs = 0L
                     } else {
                         ic.commitText(" ", 1)
@@ -325,13 +521,13 @@ class CatInputMethodService : InputMethodService() {
             }
 
             KeyCode.MODE_SYMBOLS -> {
-                commitComposingIfNeeded()
+                commitBestComposingIfNeeded()
                 kb.setSymbolsMode(!kb.isSymbols())
             }
 
             KeyCode.LANG_TOGGLE -> {
                 if (!isPasswordField) {
-                    commitComposingIfNeeded()
+                    commitBestComposingIfNeeded()
                     val nextMode = if (mode.isChinese) {
                         KeyboardLayoutMode.ENGLISH_26
                     } else {
@@ -342,12 +538,16 @@ class CatInputMethodService : InputMethodService() {
             }
 
             KeyCode.ACTION -> {
-                if (composingBuffer.isNotEmpty()) {
-                    if (currentCandidates.isNotEmpty()) {
+                if (hasActiveComposing()) {
+                    // Mainstream Chinese IME habit:
+                    // - In 26-Key Pinyin: Enter commits raw English letters (mixed CN/EN without switching mode!)
+                    // - In T9 9-Grid: Enter commits top Chinese candidate (raw digits are not useful)
+                    if (mode == KeyboardLayoutMode.PINYIN_26) {
+                        commitRawComposing()
+                    } else if (currentCandidates.isNotEmpty()) {
                         commitCandidate(currentCandidates[0])
                     } else {
-                        ic.commitText(composingBuffer.toString(), 1)
-                        resetComposing()
+                        commitRawComposing()
                     }
                 } else {
                     val performed = when (currentImeAction) {
@@ -373,22 +573,33 @@ class CatInputMethodService : InputMethodService() {
         val root = container ?: return
         val mode = root.keyboardView.getLayoutMode()
 
-        if (raw.isEmpty()) {
-            clearComposingInternal(finishInHost = true)
+        if (raw.isEmpty() && selectedSteps.isEmpty()) {
+            clearComposingInternal(finishInHost = true, clearTextInHost = true)
             return
         }
 
+        val prefix = selectedPrefixText()
         if (mode == KeyboardLayoutMode.PINYIN_9) {
-            val t9Res = pinyinEngine.queryT9(raw, pinnedT9Syllable)
+            val t9Res = pinyinEngine.queryT9(raw, pinnedT9Syllable, maxCount = 180)
             currentCandidates = t9Res.candidates
-            ic?.setComposingText(t9Res.displayPinyin, 1)
-            root.updateCandidates(t9Res.displayPinyin, currentCandidates)
+            val hostPreview = prefix + t9Res.displayPinyin
+            setHostComposing(ic, hostPreview)
+            root.updateCandidates(
+                selectedPrefix = prefix,
+                composingPinyin = t9Res.displayPinyin,
+                candidates = currentCandidates
+            )
             root.keyboardView.setT9State(true, t9Res.matchedSyllables, pinnedT9Syllable)
         } else {
-            currentCandidates = pinyinEngine.query(raw)
+            currentCandidates = pinyinEngine.query(raw, maxCount = 180)
             val displayPinyin = pinyinEngine.formatComposing(raw)
-            ic?.setComposingText(raw, 1)
-            root.updateCandidates(displayPinyin, currentCandidates)
+            val hostPreview = prefix + displayPinyin
+            setHostComposing(ic, hostPreview)
+            root.updateCandidates(
+                selectedPrefix = prefix,
+                composingPinyin = displayPinyin,
+                candidates = currentCandidates
+            )
             root.keyboardView.setComposingActive(true)
         }
         updateActionButtonLabel()
@@ -396,44 +607,103 @@ class CatInputMethodService : InputMethodService() {
 
     private fun commitCandidate(candidate: Candidate) {
         val ic = currentInputConnection ?: return
+        if (composingBuffer.isEmpty()) {
+            val fullText = selectedPrefixText() + candidate.text
+            commitHostText(ic, fullText)
+            clearComposingInternal(finishInHost = false, clearTextInHost = false)
+            return
+        }
         val mode = container?.keyboardView?.getLayoutMode()
-        if (composingBuffer.length <= candidate.consumedLen) {
-            ic.commitText(candidate.text, 1)
-            pinyinEngine.recordSelection(candidate.text)
-            clearComposingInternal(finishInHost = false)
+        val consumed = candidate.consumedLen.coerceIn(1, composingBuffer.length)
+        val consumedRaw = composingBuffer.substring(0, consumed)
+
+        if (consumed >= composingBuffer.length) {
+            // All remaining syllables consumed -> commit entire accumulated sentence atomically!
+            val finalWords = ArrayList<String>(selectedSteps.size + 1)
+            val fullRawPinyin = StringBuilder()
+            for (step in selectedSteps) {
+                finalWords.add(step.text)
+                fullRawPinyin.append(step.consumedRaw)
+            }
+            finalWords.add(candidate.text)
+            fullRawPinyin.append(consumedRaw)
+
+            val finalSentence = finalWords.joinToString("")
+            commitHostText(ic, finalSentence)
+            if (!candidate.isEmoji) {
+                pinyinEngine.recordSelection(
+                    word = candidate.text,
+                    fullSentence = finalSentence,
+                    fullPinyin = fullRawPinyin.toString(),
+                    wordsInSentence = finalWords
+                )
+            }
+            clearComposingInternal(finishInHost = false, clearTextInHost = false)
         } else {
-            // Partial prefix selection: commit chosen prefix word and continue composing remaining buffer!
-            ic.commitText(candidate.text, 1)
-            pinyinEngine.recordSelection(candidate.text)
-            val consumed = candidate.consumedLen.coerceAtMost(composingBuffer.length)
+            // Partial prefix selection: push to selectedSteps stack (supports Backspace undo & full-sentence learning!)
+            selectedSteps.add(SelectedStep(candidate.text, consumedRaw))
             composingBuffer.delete(0, consumed)
+            // Trim leading separator apostrophe if left behind
+            while (composingBuffer.isNotEmpty() && composingBuffer[0] == '\'') {
+                composingBuffer.deleteCharAt(0)
+            }
             if (mode == KeyboardLayoutMode.PINYIN_9) pinnedT9Syllable = null
             refreshCandidates()
         }
     }
 
-    private fun commitComposingIfNeeded() {
-        if (composingBuffer.isNotEmpty()) {
-            val kbMode = container?.keyboardView?.getLayoutMode()
-            val textToCommit = if (kbMode == KeyboardLayoutMode.PINYIN_9 && currentCandidates.isNotEmpty()) {
-                currentCandidates[0].text
-            } else {
-                composingBuffer.toString()
-            }
-            currentInputConnection?.commitText(textToCommit, 1)
-            clearComposingInternal(finishInHost = false)
+    private fun commitBestComposingIfNeeded() {
+        if (!hasActiveComposing()) return
+        val prefix = selectedPrefixText()
+        val bestRest = if (currentCandidates.isNotEmpty()) {
+            currentCandidates[0].text
+        } else {
+            composingBuffer.toString().replace("'", "")
         }
+        val finalText = prefix + bestRest
+        commitHostText(currentInputConnection, finalText)
+        if (currentCandidates.isNotEmpty() && !currentCandidates[0].isEmoji) {
+            val rawAll = selectedSteps.joinToString("") { it.consumedRaw } + composingBuffer.toString()
+            pinyinEngine.recordSelection(
+                word = currentCandidates[0].text,
+                fullSentence = finalText,
+                fullPinyin = rawAll,
+                wordsInSentence = selectedSteps.map { it.text } + currentCandidates[0].text
+            )
+        }
+        clearComposingInternal(finishInHost = false, clearTextInHost = false)
     }
 
-    private fun clearComposingInternal(finishInHost: Boolean) {
+    private fun commitRawComposing() {
+        if (!hasActiveComposing()) return
+        val rawText = selectedPrefixText() + composingBuffer.toString().replace("'", "")
+        commitHostText(currentInputConnection, rawText)
+        clearComposingInternal(finishInHost = false, clearTextInHost = false)
+    }
+
+    private fun clearComposingInternal(finishInHost: Boolean, clearTextInHost: Boolean) {
         composingBuffer.clear()
+        selectedSteps.clear()
         pinnedT9Syllable = null
         currentCandidates = emptyList()
-        if (finishInHost) {
-            currentInputConnection?.setComposingText("", 1)
-            currentInputConnection?.finishComposingText()
+        val ic = currentInputConnection
+        if (ic != null) {
+            if (clearTextInHost) {
+                setHostComposing(ic, "")
+            } else if (finishInHost) {
+                lastHostEditUptimeMs = SystemClock.uptimeMillis()
+                ic.finishComposingText()
+                hostHasActiveComposing = false
+                lastSentComposingText = ""
+            } else {
+                hostHasActiveComposing = false
+                lastSentComposingText = ""
+            }
+        } else {
+            hostHasActiveComposing = false
+            lastSentComposingText = ""
         }
-        container?.updateCandidates("", emptyList())
+        container?.updateCandidates("", "", emptyList())
         container?.keyboardView?.setT9State(false, emptyList(), null)
         container?.keyboardView?.setComposingActive(false)
         updateActionButtonLabel()
@@ -494,7 +764,7 @@ class CatInputMethodService : InputMethodService() {
         ic.deleteSurroundingText(deleteCount.coerceAtLeast(1), 0)
     }
 
-    private fun resetComposing() {
-        clearComposingInternal(finishInHost = true)
+    private fun resetComposing(clearTextInHost: Boolean = true) {
+        clearComposingInternal(finishInHost = true, clearTextInHost = clearTextInHost)
     }
 }

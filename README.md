@@ -1,4 +1,4 @@
-# 🐱 猫咪输入法 (`Cat Keyboard` / `CatIME`) v1.0.0
+# 🐱 猫包输入法 (`MaobaoCat` - Offline Cat Keyboard)
 
 **简体中文** | [English](README_en.md)
 
@@ -35,9 +35,9 @@
 1. 前往 [Releases v1.0.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.0.0) 或直接下载正式签名包：
    - **APK 直装下载**：[CatKeyboard-v1.0.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.0.0/CatKeyboard-v1.0.0.apk)（约 4.8 MB · Android 7.0+ / API 24+）
 2. 在安卓手机上点击安装（若系统提示未知来源，允许安装即可）。
-3. 打开 **「猫咪输入法」** App：
-   - **第 1 步**：点击「在系统设置中开启」，打开「猫咪输入法」开关。
-   - **第 2 步**：返回 App 后第 2 步自动亮起，点击「切换为猫咪输入法」选中即可。
+3. 打开 **「猫包输入法」** App：
+   - **第 1 步**：点击「在系统设置中开启」，打开「猫包输入法」开关。
+   - **第 2 步**：返回 App 后第 2 步自动亮起，点击「切换为猫包输入法」选中即可。
 4. 直接在首页「即时手感测试区」（含普通框与密码防窥框）或微信、备忘录等任意 App 中开始打字！
 
 ---
@@ -54,7 +54,7 @@
 
 - **3 层纯 Kotlin 离线架构（零 NDK、零联网）**：
   1. **系统输入法与单画布键盘（`CatInputMethodService` + `CatKeyboardView`）**：整块键盘单 Canvas 自绘并在 `ACTION_DOWN` 瞬时触发（取消系统放大弹窗避免遮挡猫爪），原生支持拼音 9 宫格、全大写拼音 26 键、英文 26 键及数字框半角符号适配。
-  2. **离线拼音 + T9 + Emoji 引擎（`OfflinePinyinEngine`）**：预索引 3,757 常用单字、短语与 Emoji 联想，同时支持全拼与 T9 数字串左侧音节筛选。
+  2. **离线拼音 + 整句连打 + T9 + Emoji 引擎（`OfflinePinyinEngine`）**：内置 85,000+ 离线词库与 13,311 单字读音，支持 DAG/Viterbi 整句连打、4 组模糊音、本地 SQLite 自学习与本地剪贴板/常用语，同时支持全拼与 T9 左侧音节筛选。
   3. **程序化猫咪矢量浮层（`CatOverlayView` + `CatVectorDrawer`）**：不拦截触摸事件的透明覆盖层，以 60/120fps 实时绘制 4 种猫咪轮廓、花纹、微表情与猫爪。
 - **让小猫“活起来”的 4 个核心细节**：
   - **双爪并行调度与弹性甩尾**：连续快打时自动分配空闲爪形成双爪齐拍；38ms 直线出击 + 120ms 二次贝塞尔曲线回弹。
@@ -82,3 +82,10 @@ cd cat-keyboard
 ./gradlew assembleRelease
 # 正式包输出：app/build/outputs/apk/release/app-release.apk
 ```
+
+---
+
+## 📄 开源协议与品牌声明
+
+- 本仓库源代码采用 [Apache License 2.0](LICENSE) 开源协议；归属声明见 [NOTICE](NOTICE)，第三方离线词库与依赖库合规致谢详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（同时内置于 App 首页「开源许可」弹窗）。
+- **商标与品牌资产保留所有权利**：「MaobaoCat」「猫包输入法」「Maobao AI」、官方 App 图标及 `@maobao_ai` 品牌标识不属于开源授权范围，禁止未经许可用于冒充官方应用分发或上架应用商店。

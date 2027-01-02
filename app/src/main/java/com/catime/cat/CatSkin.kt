@@ -117,6 +117,16 @@ object CatSkinStore {
     private const val KEY_LAYOUT_MODE = "keyboard_layout_mode"
     private const val KEY_PREFERRED_CN_LAYOUT = "preferred_cn_layout"
     private const val KEY_UI_LANGUAGE = "ui_language"
+    private const val KEY_FUZZY_PINYIN = "fuzzy_pinyin"
+    private const val KEY_FUZZY_PINYIN_MASK = "fuzzy_pinyin_mask"
+    private const val KEY_CLIPBOARD_ENABLED = "clipboard_enabled"
+    private const val KEY_LEXICON_VERSION = "lexicon_reload_seq"
+
+    const val FUZZY_FLAT_RETROFLEX = 1 shl 0 // z/zh, c/ch, s/sh
+    const val FUZZY_NASAL = 1 shl 1          // an/ang, en/eng, in/ing, ian/iang, uan/uang
+    const val FUZZY_N_L = 1 shl 2            // n/l
+    const val FUZZY_F_H = 1 shl 3            // f/h
+    const val FUZZY_ALL = FUZZY_FLAT_RETROFLEX or FUZZY_NASAL or FUZZY_N_L or FUZZY_F_H
 
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -190,15 +200,53 @@ object CatSkinStore {
         prefs(context).edit().putBoolean(KEY_MUTE_BT, enabled).apply()
     }
 
+    fun getFuzzyPinyinMask(context: Context): Int {
+        val p = prefs(context)
+        if (p.contains(KEY_FUZZY_PINYIN_MASK)) {
+            return p.getInt(KEY_FUZZY_PINYIN_MASK, 0)
+        }
+        return if (p.getBoolean(KEY_FUZZY_PINYIN, false)) FUZZY_ALL else 0
+    }
+
+    fun setFuzzyPinyinMask(context: Context, mask: Int) {
+        val clean = mask and FUZZY_ALL
+        prefs(context).edit()
+            .putInt(KEY_FUZZY_PINYIN_MASK, clean)
+            .putBoolean(KEY_FUZZY_PINYIN, clean != 0)
+            .apply()
+    }
+
+    fun isFuzzyPinyinEnabled(context: Context): Boolean = getFuzzyPinyinMask(context) != 0
+
+    fun setFuzzyPinyinEnabled(context: Context, enabled: Boolean) {
+        setFuzzyPinyinMask(context, if (enabled) FUZZY_ALL else 0)
+    }
+
+    fun isClipboardEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CLIPBOARD_ENABLED, true)
+
+    fun setClipboardEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CLIPBOARD_ENABLED, enabled).apply()
+    }
+
+    fun notifyLexiconChanged(context: Context) {
+        val next = prefs(context).getInt(KEY_LEXICON_VERSION, 0) + 1
+        prefs(context).edit().putInt(KEY_LEXICON_VERSION, next).apply()
+    }
+
     fun registerListener(
         context: Context,
         onSkinChanged: (CatSkin) -> Unit,
-        onLanguageChanged: (() -> Unit)? = null
+        onLanguageChanged: (() -> Unit)? = null,
+        onFuzzyChanged: ((Int) -> Unit)? = null,
+        onLexiconChanged: (() -> Unit)? = null
     ): SharedPreferences.OnSharedPreferenceChangeListener {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 KEY_SKIN -> onSkinChanged(getSkin(context))
                 KEY_UI_LANGUAGE -> onLanguageChanged?.invoke()
+                KEY_FUZZY_PINYIN, KEY_FUZZY_PINYIN_MASK -> onFuzzyChanged?.invoke(getFuzzyPinyinMask(context))
+                KEY_LEXICON_VERSION -> onLexiconChanged?.invoke()
             }
         }
         prefs(context).registerOnSharedPreferenceChangeListener(listener)
