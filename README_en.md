@@ -9,6 +9,34 @@
 
 ---
 
+## 🛡️ Why a Native IME (Not a Floating Accessibility Overlay)?
+
+Unlike third-party floating cat overlays that rely on high-risk Accessibility permissions, MaobaoCat is built from the ground up as a real native Android IME:
+
+- **No High-Risk Accessibility Permission**: Zero `AccessibilityService`, zero system overlay permission, and zero `INTERNET` permission.
+- **Zero Lag & Never Disconnects**: Cat physics and key input run synchronously in the same native IME process — never killed in the background.
+- **No Manual Coordinate Calibration**: Native layout geometry tracks every key automatically across 9-Grid, 26-Key, English, and portrait/landscape.
+- **Never Blocks Candidate Words**: Dedicated top-right cat stage keeps Pinyin preview, candidate pills, and toolbar controls completely unobstructed.
+- **True OS-Level Integration**: Native password-field blindfold mode, contextual action keys (Send / Search / Done), and full theme switching.
+
+---
+
+## 🆕 What's New in `v1.1.0` (vs. `v1.0.0`)
+
+Rebuilt from community feedback on `v1.0.0` to turn Cat Keyboard from a fun prototype into a daily-driver offline IME:
+
+| Area | `v1.0.0` | `v1.1.0` |
+| :--- | :--- | :--- |
+| **Offline Lexicon** | ~3,700 chars + small phrase list | **85,000+ modern phrases** (1.53 MB binary dictionary, **5.6 MB** signed APK) |
+| **Continuous Typing** | Basic greedy split | **Full Syllable DAG + Beam-5 Viterbi sentence decoder** (26-Key & T9), dynamic abbreviations (`srf → 输入法`) & typo tolerance |
+| **Composing & Selection** | Ghost pinyin on cursor/backspace; 24-item cap | **Zero ghost pinyin**, step-by-step selection undo stack, **180-candidate 4-column grid**, clean space-separated Pinyin preview |
+| **Offline Learning & Updates** | In-memory only | **On-device SQLite self-learning & bigrams** (time-decay), **long-press candidate demotion**, plus offline **Rime `.dict.yaml` / `.tsv` import & backup** |
+| **Clipboard & Phrases** | Static phrases only | **Sogou-style Clipboard + Quick Phrases** with pin, save-to-phrase, batch delete & clear unpinned |
+| **Fuzzy Pinyin & UI** | Not available | **4-group Fuzzy Pinyin** (`z/zh`, `an/ang`, `n/l`, `f/h`) + clear ON/OFF highlight states |
+| **License & Notices** | Unspecified | **Apache License 2.0** + MIT lexicon attributions ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) |
+
+---
+
 ## ✨ Features
 
 - **4 Selectable Cats** (instant switch inside the keyboard toolbar or app home screen):

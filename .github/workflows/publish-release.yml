@@ -31,20 +31,43 @@ jobs:
             APK=$(ls -t releases/*.apk | head -n 1)
           fi
           echo "Publishing $APK to GitHub Release $TAG"
-          NOTES="### 🐱 Cat Keyboard (${TAG}) — Android Release
 
-          - **85,000+ Offline Lexicon & DAG/Viterbi Continuous Typing**: full-sentence decoding for 26-Key & 9-Grid T9, dynamic abbreviations (简拼/混拼), and typo tolerance.
-          - **On-Device SQLite Self-Learning**: learns personal words & bigrams locally with time-decay; long-press candidates to demote; supports offline Rime \`.dict.yaml\` / \`.tsv\` import & backup.
-          - **Sogou-Style Clipboard + Quick Phrases**: on-device clipboard history (pin/batch-delete/clear) and custom quick phrases.
-          - **4-Group Fuzzy Pinyin & 180-Candidate Grid**: configurable flat/retroflex, nasal, n/l, f/h fuzzy groups and expandable 4-column candidate sheet.
-          - **Zero Internet Permission & Apache-2.0 Open Source**: 100% offline, 4 animated vector cats, ~5.6 MB signed APK.
+          cat <<'EOF' > /tmp/release_notes.md
+          ### 🐱 猫包输入法 / Cat Keyboard (v1.1.0 · Android 正式版)
 
-          Install directly over previous versions (Android 7.0+ / API 24+)."
+          **原生系统输入法核心优势**：
+          - **无需无障碍高危权限** · **零延迟不断连** · **不用手动调坐标** · **不遮挡候选字** · **系统级 0 联网权限原生支持**
+
+          ---
+
+          ### 🆕 相对 `v1.0.0` 的核心优化与改进（中文）
+
+          1. **85,000+ 现代词库 + DAG/Viterbi 整句连打引擎**：词库由 `v1.0.0` 的 3,700 单字全面升级为 1.53 MB 二进制 8.5 万现代词库（正式包仅 5.6 MB），26 键与 9 宫格均支持整句连打、动态简拼/混拼（如 `srf → 输入法`）与常见拼写容错。
+          2. **彻底修复幽灵拼音 & 180 词展开选词**：修复 `v1.0.0` 退格或切换输入框后光标残留拼音的问题；新增分步选词撤回栈、空格分词预览与 4 列 180 词展开面板。
+          3. **离线 SQLite 自学习 + Rime 词包导入**：自动记忆常用自造词与双词搭配（带时间衰减），支持**长按候选词降权**，并支持离线导入/备份 Rime `.dict.yaml` / `.tsv` 词库（纯本机存储，0 联网）。
+          4. **搜狗式「剪贴板 + 常用语」双栏**：新增本机离线剪贴板历史，支持置顶、转存常用语、多选批量删除与一键清空未置顶。
+          5. **4 组可配置模糊音 + 界面精修**：新增平翘舌 / 前后鼻音 / 鼻边音 / 唇齿音 4 组模糊音设置，强化设置开关激活态视觉层级。
+          6. **Apache-2.0 正式开源**：补齐 `LICENSE`、`NOTICE` 与词库 MIT 合规致谢。
+
+          ---
+
+          ### 🆕 What's New vs. `v1.0.0` (English)
+
+          - **Native IME Advantage**: No high-risk Accessibility permission, zero lag & never disconnects, no manual coordinate calibration, never blocks candidate words, and 0 `INTERNET` permission.
+          - **85,000+ Offline Lexicon & DAG/Viterbi Continuous Typing**: Full-sentence decoding for 26-Key & 9-Grid T9, dynamic abbreviations, and typo tolerance (~5.6 MB signed APK).
+          - **Zero Ghost Pinyin & 180-Candidate Grid**: Fixed stale composing cursor bugs, added step-by-step selection undo and expandable 4-column candidate sheet.
+          - **On-Device SQLite Self-Learning & Rime Import**: Learns words & bigrams offline with time-decay, long-press demotion, and local `.dict.yaml` / `.tsv` import & backup.
+          - **Sogou-Style Clipboard + Quick Phrases & 4-Group Fuzzy Pinyin**: Full local clipboard history (pin / batch delete / clear) + configurable fuzzy Pinyin groups.
+          - **Apache-2.0 License**: Full source open with MIT lexicon attributions.
+
+          *(Android 7.0+ / API 24+ — installs cleanly directly over `v1.0.0`.)*
+          EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Cat Keyboard ${TAG} (Android)" --notes-file /tmp/release_notes.md
             gh release upload "$TAG" "$APK" --clobber
           else
             gh release create "$TAG" "$APK" \
               --title "Cat Keyboard ${TAG} (Android)" \
-              --notes "$NOTES"
+              --notes-file /tmp/release_notes.md
           fi
