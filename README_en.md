@@ -1,6 +1,6 @@
 # 🐱 MaobaoCat — Offline Cat Keyboard (Android)
 
-[简体中文](README.md) | **English**
+[简体中文](README.md) | **English** | [日本語](README_ja.md)
 
 > 𝕏 **Crafted by [@maobao_ai](https://x.com/maobao_ai)**  
 > A **100% offline, 0-internet-permission, 0-sign-up, free** native Android keyboard powered by an **85,000+ offline lexicon & DAG/Viterbi continuous typing engine**, on-device SQLite self-learning, Sogou-style Clipboard + Quick Phrases, 4-group Fuzzy Pinyin, and Rime `.dict.yaml` import — where an animated cat strikes every key you press with elastic dual paws, real-time eye tracking, rapid-typing sweat drops, angry delete glares, combo popups, and automatic password blindfold privacy mode.
