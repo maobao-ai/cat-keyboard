@@ -3,7 +3,9 @@
 [简体中文](README.md) | **English**
 
 > 𝕏 **Crafted by [@maobao_ai](https://x.com/maobao_ai)**  
-> A **100% offline, 0-internet-permission, 0-sign-up, free** native Android keyboard where an animated cat strikes every key you press with elastic dual paws, real-time eye tracking, rapid-typing sweat drops, angry delete glares, combo popups, and automatic password blindfold privacy mode.
+> A **100% offline, 0-internet-permission, 0-sign-up, free** native Android keyboard powered by an **85,000+ offline lexicon & DAG/Viterbi continuous typing engine**, on-device SQLite self-learning, Sogou-style Clipboard + Quick Phrases, 4-group Fuzzy Pinyin, and Rime `.dict.yaml` import — where an animated cat strikes every key you press with elastic dual paws, real-time eye tracking, rapid-typing sweat drops, angry delete glares, combo popups, and automatic password blindfold privacy mode.
+
+> 🍎 **Native iOS Repo**: [maobao-ai/cat-keyboard-ios](https://github.com/maobao-ai/cat-keyboard-ios)
 
 ---
 
@@ -30,10 +32,10 @@
 
 ---
 
-## 📥 Download & Install (`v1.0.0`)
+## 📥 Download & Install (`v1.1.0`)
 
-1. Download the release-signed APK from [Releases v1.0.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.0.0):
-   - **Direct APK Download**: [CatKeyboard-v1.0.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.0.0/CatKeyboard-v1.0.0.apk) (~4.8 MB · Android 7.0+ / API 24+)
+1. Download the release-signed APK from [Releases v1.1.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.1.0):
+   - **Direct APK Download**: [CatKeyboard-v1.1.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.1.0/CatKeyboard-v1.1.0.apk) (~5.6 MB · Android 7.0+ / API 24+)
 2. Tap the APK on your Android phone and allow installing unknown apps if prompted.
 3. Open **MaobaoCat**:
    - **Step 1**: Tap **Enable in System Settings** and turn on **MaobaoCat**.

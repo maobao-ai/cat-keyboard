@@ -3,7 +3,9 @@
 **简体中文** | [English](README_en.md)
 
 > 𝕏 **Crafted by [@maobao_ai](https://x.com/maobao_ai)**  
-> 一款 **0 联网权限、0 注册、0 收费** 的纯离线原生安卓猫咪输入法：敲哪个键小猫就伸爪拍哪个键，支持弹性双爪连打、实时眼神追踪、高速流汗、长按退格生气瞪眼、连击彩蛋与密码框自动双手捂眼防窥。
+> 一款 **0 联网权限、0 注册、0 收费** 的纯离线原生安卓猫咪输入法：内置 **85,000+ 现代词库与 DAG/Viterbi 整句连打引擎**、本地 SQLite 自学习词频与搭配记忆、搜狗式「剪贴板 + 常用语」双栏、4 组模糊音与 Rime 离线词包导入；敲哪个键小猫就伸爪拍哪个键，支持弹性双爪连打、实时眼神追踪、高速流汗、长按退格生气瞪眼、连击彩蛋与密码框自动双手捂眼防窥。
+
+> 🍎 **iOS 原生版仓库**：[maobao-ai/cat-keyboard-ios](https://github.com/maobao-ai/cat-keyboard-ios)
 
 ---
 
@@ -30,10 +32,10 @@
 
 ---
 
-## 📥 下载与安装（`v1.0.0`）
+## 📥 下载与安装（`v1.1.0`）
 
-1. 前往 [Releases v1.0.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.0.0) 或直接下载正式签名包：
-   - **APK 直装下载**：[CatKeyboard-v1.0.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.0.0/CatKeyboard-v1.0.0.apk)（约 4.8 MB · Android 7.0+ / API 24+）
+1. 前往 [Releases v1.1.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.1.0) 或直接下载正式签名包：
+   - **APK 直装下载**：[CatKeyboard-v1.1.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.1.0/CatKeyboard-v1.1.0.apk)（约 5.6 MB · Android 7.0+ / API 24+）
 2. 在安卓手机上点击安装（若系统提示未知来源，允许安装即可）。
 3. 打开 **「猫包输入法」** App：
    - **第 1 步**：点击「在系统设置中开启」，打开「猫包输入法」开关。
