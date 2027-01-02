@@ -13,5 +13,6 @@ Third-Party Software & Lexicon Attributions (see THIRD_PARTY_NOTICES.md for full
 - pypinyin (https://github.com/mozillazg/python-pinyin) — MIT License, Copyright (c) 2016 mozillazg, 闲耘
 - pinyin-data (https://github.com/mozillazg/pinyin-data) — MIT License, Copyright (c) mozillazg
 - phrase-pinyin-data (https://github.com/mozillazg/phrase-pinyin-data) — MIT License, Copyright (c) mozillazg
+- McBopomofo (https://github.com/openvanilla/McBopomofo) — MIT License, Copyright (c) 2011-2026 Mengjuei Hsieh et al.
 - Unicode Unihan Database (https://www.unicode.org/charts/unihan.html) — Unicode License v3, Copyright (c) Unicode, Inc.
 - AndroidX & Material Components for Android — Apache License 2.0, Copyright (c) The Android Open Source Project

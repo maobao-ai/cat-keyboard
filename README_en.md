@@ -49,10 +49,11 @@ Rebuilt from community feedback on `v1.0.0` to turn Cat Keyboard from a fun prot
   - **Real-Time Eye Tracking**: Pupils smoothly track every tapped key across the keyboard
   - **Interactive Easter Eggs**: Rapid typing triggers flying **blue sweat drops**; holding Backspace triggers **slanted angry squinted eyes** + rapid delete audio; hitting 30 / 50 / 100 taps pops orange combo counters
   - **Password Privacy Mode**: Automatically covers its eyes with both paws and hides paw prints in password fields
-- **3 Built-in Layouts + Bilingual UI (`EN / 中文`)**:
+- **4 Built-in Layouts + Trilingual UI (`EN / 中文 / 繁中`)**:
   - **English 26-Key** — Auto-default on English devices, Shift + double-space `. ` support
   - **Pinyin 26-Key** — Standard QWERTY with uppercase key display + offline Chinese & Emoji dictionary
   - **Pinyin 9-Grid (T9)** — One-hand big keys + dynamic left-column syllable filter
+  - **Zhuyin (Bopomofo, Dachen)** — Traditional Chinese on a borderless Gboard-style 4×10 grid: whole-sentence typing, optional tones, first-symbol abbreviations (`ㄋㄏ → 你好`), hold a key for its corner digit or letter. Default on Taiwan devices, with a Traditional Chinese UI
 - **Privacy & Battery First**:
   - **Zero `INTERNET` permission** — 100% local offline execution, verifiable in source
   - Low-latency `SoundPool` key audio with automatic Bluetooth mute (prevents 200ms BT lag)
@@ -75,7 +76,7 @@ Rebuilt from community feedback on `v1.0.0` to turn Cat Keyboard from a fun prot
 ## 🎮 Quick Tips
 
 - Tap the **Cat icon** in the top toolbar (or the app home screen) to switch between **Black / Tabby / Calico / Siamese** anytime.
-- Tap the **Keyboard icon** in the top toolbar to switch between **English 26-Key**, **Pinyin 26-Key**, and **Pinyin 9-Grid**.
+- Tap the **Keyboard icon** in the top toolbar to switch between **English 26-Key**, **Pinyin 26-Key**, **Pinyin 9-Grid**, and **Zhuyin**.
 - Tap the **Gear icon** for Key Sound, Haptics, BT Auto-Mute, Dark Mode, and UI Language (`Auto / EN / 中文`). In any sub-panel, tap **`←`** (or swipe Back) to return directly to typing.
 
 ---

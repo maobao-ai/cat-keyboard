@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">貓咪輸入法</string>
+    <string name="ime_name">貓咪輸入法</string>
+    <string name="subtype_en_us">英文（貓咪鍵盤）</string>
+    <string name="subtype_zh_cn">中文拼音（貓咪鍵盤）</string>
+    <string name="subtype_zh_tw">中文注音（貓咪鍵盤）</string>
+</resources>

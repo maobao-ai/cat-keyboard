@@ -657,7 +657,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "${copy.tabPhrases} +1 ✓", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton(if (copy.lang == UiLanguage.ZH) "取消" else "Cancel", null)
+            .setNegativeButton(copy.pick("取消", "取消", "Cancel"), null)
             .show()
         styleRoundedDialog(dlg)
     }
@@ -685,7 +685,7 @@ class MainActivity : AppCompatActivity() {
         fuzzyRowTitle.text = copy.setFuzzyPinyin
         fuzzyRowSub.text = copy.lexiconFuzzyLabel
         lexiconRowTitle.text = copy.lexiconTitle
-        lexiconManagePill.text = if (copy.lang == UiLanguage.ZH) "管理" else "Manage"
+        lexiconManagePill.text = copy.pick("管理", "管理", "Manage")
         licensePill.text = copy.licenseButton
         for ((skin, pair) in skinCardMap) {
             pair.second.text = AppStrings.catName(skin, copy.lang)
@@ -696,7 +696,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun showOpenSourceLicensesDialog() {
         val copy = AppStrings.current(this)
-        val isZh = (copy.lang == UiLanguage.ZH)
         val noticesText = runCatching {
             assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
         }.getOrElse {
@@ -716,29 +715,23 @@ class MainActivity : AppCompatActivity() {
         val dlg = AlertDialog.Builder(this)
             .setTitle(copy.licenseTitle)
             .setView(scrollBox)
-            .setPositiveButton(if (isZh) "关闭" else "Close", null)
+            .setPositiveButton(copy.pick("关闭", "關閉", "Close"), null)
             .show()
         styleRoundedDialog(dlg)
     }
 
     private fun showFuzzyPinyinDialog() {
         val copy = AppStrings.current(this)
-        val isZh = (copy.lang == UiLanguage.ZH)
-        val labels = if (isZh) {
-            arrayOf(
-                "平翘舌（z↔zh, c↔ch, s↔sh）",
+        val labels = arrayOf(
+            copy.pick("平翘舌（z↔zh, c↔ch, s↔sh）", "平翹舌（z↔zh, c↔ch, s↔sh）", "Flat / Retroflex (z↔zh, c↔ch, s↔sh)"),
+            copy.pick(
                 "前后鼻音（an↔ang, en↔eng, in↔ing）",
-                "鼻边音（n↔l）",
-                "唇齿音（f↔h）"
-            )
-        } else {
-            arrayOf(
-                "Flat / Retroflex (z↔zh, c↔ch, s↔sh)",
-                "Front / Back Nasal (an↔ang, en↔eng, in↔ing)",
-                "Nasal / Lateral (n↔l)",
-                "Labiodental (f↔h)"
-            )
-        }
+                "前後鼻音（an↔ang, en↔eng, in↔ing）",
+                "Front / Back Nasal (an↔ang, en↔eng, in↔ing)"
+            ),
+            copy.pick("鼻边音（n↔l）", "鼻邊音（n↔l）", "Nasal / Lateral (n↔l)"),
+            copy.pick("唇齿音（f↔h）", "唇齒音（f↔h）", "Labiodental (f↔h)")
+        )
         val flags = intArrayOf(
             CatSkinStore.FUZZY_FLAT_RETROFLEX,
             CatSkinStore.FUZZY_NASAL,
@@ -757,14 +750,13 @@ class MainActivity : AppCompatActivity() {
                 CatSkinStore.setFuzzyPinyinMask(this, curMask)
                 refreshLexiconStats()
             }
-            .setNegativeButton(if (isZh) "取消" else "Cancel", null)
+            .setNegativeButton(copy.pick("取消", "取消", "Cancel"), null)
             .show()
         styleRoundedDialog(dlg)
     }
 
     private fun showLexiconManageDialog() {
         val copy = AppStrings.current(this)
-        val isZh = (copy.lang == UiLanguage.ZH)
         val stats = lexiconEngine.userStore.getStats()
 
         val box = LinearLayout(this).apply {
@@ -807,14 +799,14 @@ class MainActivity : AppCompatActivity() {
             })
             metricsRow.addView(pill)
         }
-        addMetricPill(if (isZh) "内置词库" else "Built-in", "85,000+")
-        addMetricPill(if (isZh) "自学习词" else "Learned", stats.learnedCount.toString())
-        addMetricPill(if (isZh) "已导入词" else "Imported", stats.importedCount.toString())
+        addMetricPill(copy.pick("内置词库", "內建詞庫", "Built-in"), if (copy.lang == UiLanguage.ZH_TW) "170,000+" else "85,000+")
+        addMetricPill(copy.pick("自学习词", "已學習詞", "Learned"), stats.learnedCount.toString())
+        addMetricPill(copy.pick("已导入词", "已匯入詞", "Imported"), stats.importedCount.toString())
         box.addView(metricsRow)
 
         // Flush-left single-line privacy note (no full-width parenthesis indent)
         box.addView(TextView(this).apply {
-            text = if (isZh) "纯本机离线存储 · 0 联网权限" else "100% local offline · Zero network permission"
+            text = copy.pick("纯本机离线存储 · 0 联网权限", "只存在這台手機 · 0 連網權限", "100% local offline · Zero network permission")
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(Color.parseColor("#868D9C"))
             setPadding(dp(4f), 0, 0, dp(12f))
@@ -870,7 +862,7 @@ class MainActivity : AppCompatActivity() {
 
         addActionItem(
             title = copy.lexiconImport,
-            sub = if (isZh) "支持 Rime .dict.yaml / .tsv / .txt，纯本地解析" else "Supports Rime .dict.yaml / .tsv / .txt locally"
+            sub = copy.pick("支持 Rime .dict.yaml / .tsv / .txt，纯本地解析", "支援 Rime .dict.yaml / .tsv / .txt，全程離線解析", "Supports Rime .dict.yaml / .tsv / .txt locally")
         ) {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -881,7 +873,7 @@ class MainActivity : AppCompatActivity() {
 
         addActionItem(
             title = copy.lexiconExport,
-            sub = if (isZh) "导出为本地 .tsv 文件，换机不丢失习惯词" else "Export learned words as local .tsv backup"
+            sub = copy.pick("导出为本地 .tsv 文件，换机不丢失习惯词", "匯出成本機 .tsv 檔，換手機也能保留習慣用詞", "Export learned words as local .tsv backup")
         ) {
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -893,7 +885,7 @@ class MainActivity : AppCompatActivity() {
 
         addActionItem(
             title = copy.lexiconClearLearned,
-            sub = if (isZh) "清除自学习词与搭配记忆，不影响内置词库" else "Erase learned words & bigrams, keeps built-in dict",
+            sub = copy.pick("清除自学习词与搭配记忆，不影响内置词库", "清除已學習的詞與搭配記錄，不影響內建詞庫", "Erase learned words & bigrams, keeps built-in dict"),
             danger = true
         ) {
             confirmClearLearnedWords()
@@ -902,31 +894,30 @@ class MainActivity : AppCompatActivity() {
         dialog = AlertDialog.Builder(this)
             .setTitle(copy.lexiconTitle)
             .setView(box)
-            .setNegativeButton(if (isZh) "关闭" else "Close", null)
+            .setNegativeButton(copy.pick("关闭", "關閉", "Close"), null)
             .show()
         dialog?.let { styleRoundedDialog(it) }
     }
 
     private fun confirmClearLearnedWords() {
         val copy = AppStrings.current(this)
-        val isZh = (copy.lang == UiLanguage.ZH)
         val stats = lexiconEngine.userStore.getStats()
         val dlg = AlertDialog.Builder(this)
-            .setTitle(if (isZh) "确认清空学习词？" else "Reset Learned Words?")
+            .setTitle(copy.pick("确认清空学习词？", "確定清空已學習的詞？", "Reset Learned Words?"))
             .setMessage(
-                if (isZh) {
-                    "将清除本机已自动学习的 ${stats.learnedCount} 个词条与 ${stats.bigramCount} 条搭配记忆，此操作不可撤销。"
-                } else {
+                copy.pick(
+                    "将清除本机已自动学习的 ${stats.learnedCount} 个词条与 ${stats.bigramCount} 条搭配记忆，此操作不可撤销。",
+                    "將清除這台手機已學習的 ${stats.learnedCount} 個詞與 ${stats.bigramCount} 筆搭配記錄，此操作無法復原。",
                     "This will permanently erase ${stats.learnedCount} learned words and ${stats.bigramCount} bigrams on this device."
-                }
+                )
             )
-            .setPositiveButton(if (isZh) "确认清空" else "Reset") { _, _ ->
+            .setPositiveButton(copy.pick("确认清空", "確定清空", "Reset")) { _, _ ->
                 lexiconEngine.clearLearnedUserDictionary()
                 CatSkinStore.notifyLexiconChanged(this)
-                Toast.makeText(this, if (isZh) "已清空本地学习记录" else "Learned words cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, copy.pick("已清空本地学习记录", "已清空本機學習記錄", "Learned words cleared"), Toast.LENGTH_SHORT).show()
                 refreshLexiconStats()
             }
-            .setNegativeButton(if (isZh) "取消" else "Cancel", null)
+            .setNegativeButton(copy.pick("取消", "取消", "Cancel"), null)
             .show()
         styleRoundedDialog(dlg)
     }
@@ -938,8 +929,7 @@ class MainActivity : AppCompatActivity() {
         fuzzyTogglePill.text = when {
             activeGroups == 0 -> copy.stateOff
             activeGroups == 4 -> copy.stateOn
-            copy.lang == UiLanguage.ZH -> "已开 ${activeGroups} 项"
-            else -> "$activeGroups/4 On"
+            else -> copy.pick("已开 ${activeGroups} 项", "已開 ${activeGroups} 項", "$activeGroups/4 On")
         }
         fuzzyTogglePill.setTextColor(if (activeGroups > 0) Color.WHITE else Color.parseColor("#6B7280"))
         fuzzyTogglePill.background = GradientDrawable().apply {
@@ -948,15 +938,15 @@ class MainActivity : AppCompatActivity() {
         }
         val stats = lexiconEngine.userStore.getStats()
         val extra = if (stats.importedCount > 0) {
-            if (copy.lang == UiLanguage.ZH) " · 已导入 ${stats.importedCount}" else " · Imported ${stats.importedCount}"
+            copy.pick(" · 已导入 ", " · 已匯入 ", " · Imported ") + stats.importedCount
         } else {
             ""
         }
-        lexiconStatsText.text = if (copy.lang == UiLanguage.ZH) {
-            "内置 85,000+ 词 · 已自动学习 ${stats.learnedCount} 词$extra"
-        } else {
+        lexiconStatsText.text = copy.pick(
+            "内置 85,000+ 词 · 已自动学习 ${stats.learnedCount} 词$extra",
+            "內建 170,000+ 注音詞 · 已自動學習 ${stats.learnedCount} 詞$extra",
             "85,000+ built-in · Learned ${stats.learnedCount}$extra"
-        }
+        )
     }
 
     private fun applySelectedSkinUI(selected: CatSkin) {

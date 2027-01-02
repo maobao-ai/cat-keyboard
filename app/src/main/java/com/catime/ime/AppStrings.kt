@@ -9,12 +9,14 @@ import java.util.Locale
 enum class UiLanguage(val id: String, val badgeLabel: String) {
     AUTO("auto", "Auto"),
     EN("en", "EN"),
-    ZH("zh", "中文");
+    ZH("zh", "中文"),
+    ZH_TW("zh-TW", "繁中");
 
     fun next(): UiLanguage = when (this) {
         AUTO -> EN
         EN -> ZH
-        ZH -> AUTO
+        ZH -> ZH_TW
+        ZH_TW -> AUTO
     }
 
     companion object {
@@ -23,9 +25,20 @@ enum class UiLanguage(val id: String, val badgeLabel: String) {
         fun isSystemChinese(): Boolean =
             Locale.getDefault().language.lowercase().startsWith("zh")
 
-        fun resolveEffective(pref: UiLanguage): UiLanguage {
-            if (pref != AUTO) return pref
-            return if (isSystemChinese()) ZH else EN
+        /** zh-TW, and Traditional Chinese without a region. Hong Kong and Macau do not use Zhuyin. */
+        fun isSystemTaiwan(): Boolean = isSystemTraditional() && Locale.getDefault().country !in setOf("HK", "MO")
+
+        private fun isSystemTraditional(): Boolean {
+            val locale = Locale.getDefault()
+            if (!isSystemChinese() || locale.script == "Hans") return false
+            return locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO")
+        }
+
+        fun resolveEffective(pref: UiLanguage): UiLanguage = when {
+            pref != AUTO -> pref
+            isSystemTraditional() -> ZH_TW
+            isSystemChinese() -> ZH
+            else -> EN
         }
     }
 }
@@ -119,7 +132,14 @@ data class LocalizedCopy(
     val keyReturn: String,
     // Quick phrases
     val quickPhrases: List<String>
-)
+) {
+    /** For one-off texts that are not worth a field of their own. */
+    fun pick(zh: String, zhTw: String, en: String): String = when (lang) {
+        UiLanguage.ZH -> zh
+        UiLanguage.ZH_TW -> zhTw
+        else -> en
+    }
+}
 
 object AppStrings {
 
@@ -129,9 +149,14 @@ object AppStrings {
     }
 
     fun uiLangLabel(pref: UiLanguage, effective: UiLanguage): String = when (pref) {
-        UiLanguage.AUTO -> if (effective == UiLanguage.ZH) "跟随系统 (中文)" else "Auto (EN)"
+        UiLanguage.AUTO -> when (effective) {
+            UiLanguage.ZH -> "跟随系统 (中文)"
+            UiLanguage.ZH_TW -> "跟隨系統（繁中）"
+            else -> "Auto (EN)"
+        }
         UiLanguage.EN -> "English"
         UiLanguage.ZH -> "简体中文"
+        UiLanguage.ZH_TW -> "繁體中文"
     }
 
     fun catName(skin: CatSkin, lang: UiLanguage): String = when (lang) {
@@ -140,6 +165,12 @@ object AppStrings {
             CatSkin.ORANGE -> "大橘猫"
             CatSkin.CALICO -> "三花猫"
             CatSkin.SIAMESE -> "暹罗猫"
+        }
+        UiLanguage.ZH_TW -> when (skin) {
+            CatSkin.BLACK -> "小黑貓"
+            CatSkin.ORANGE -> "大橘貓"
+            CatSkin.CALICO -> "三花貓"
+            CatSkin.SIAMESE -> "暹羅貓"
         }
         else -> when (skin) {
             CatSkin.BLACK -> "Black Cat"
@@ -156,6 +187,12 @@ object AppStrings {
             CatSkin.CALICO -> "异色双爪"
             CatSkin.SIAMESE -> "挖煤蓝瞳"
         }
+        UiLanguage.ZH_TW -> when (skin) {
+            CatSkin.BLACK -> "經典原版"
+            CatSkin.ORANGE -> "虎斑胖橘"
+            CatSkin.CALICO -> "異色雙爪"
+            CatSkin.SIAMESE -> "重點色藍眼"
+        }
         else -> when (skin) {
             CatSkin.BLACK -> "Classic Shadow"
             CatSkin.ORANGE -> "Warm Tabby"
@@ -169,11 +206,19 @@ object AppStrings {
             KeyboardLayoutMode.PINYIN_9 -> "拼音 9 宫格"
             KeyboardLayoutMode.PINYIN_26 -> "拼音 26 键"
             KeyboardLayoutMode.ENGLISH_26 -> "英文 26 键"
+            KeyboardLayoutMode.ZHUYIN -> "注音（大千）"
+        }
+        UiLanguage.ZH_TW -> when (mode) {
+            KeyboardLayoutMode.PINYIN_9 -> "拼音 9 宮格"
+            KeyboardLayoutMode.PINYIN_26 -> "拼音 26 鍵"
+            KeyboardLayoutMode.ENGLISH_26 -> "英文 26 鍵"
+            KeyboardLayoutMode.ZHUYIN -> "注音（大千）"
         }
         else -> when (mode) {
             KeyboardLayoutMode.PINYIN_9 -> "Pinyin 9-Grid"
             KeyboardLayoutMode.PINYIN_26 -> "Pinyin 26-Key"
             KeyboardLayoutMode.ENGLISH_26 -> "English 26-Key"
+            KeyboardLayoutMode.ZHUYIN -> "Zhuyin (Bopomofo)"
         }
     }
 
@@ -182,11 +227,19 @@ object AppStrings {
             KeyboardLayoutMode.PINYIN_9 -> "单手大键 · 左侧音节筛选"
             KeyboardLayoutMode.PINYIN_26 -> "标准全键 · 大写字母显示"
             KeyboardLayoutMode.ENGLISH_26 -> "英文直输 · 双击空格出句号"
+            KeyboardLayoutMode.ZHUYIN -> "繁体中文 · 长按输入数字字母"
+        }
+        UiLanguage.ZH_TW -> when (mode) {
+            KeyboardLayoutMode.PINYIN_9 -> "簡體中文 · 單手大鍵"
+            KeyboardLayoutMode.PINYIN_26 -> "簡體中文 · 標準全鍵"
+            KeyboardLayoutMode.ENGLISH_26 -> "英文直接輸入 · 連按兩次空白鍵輸入句號"
+            KeyboardLayoutMode.ZHUYIN -> "標準排列 · 長按輸入數字和英文"
         }
         else -> when (mode) {
             KeyboardLayoutMode.PINYIN_9 -> "One-hand T9 · Syllable filter"
             KeyboardLayoutMode.PINYIN_26 -> "Full QWERTY · Uppercase keys"
             KeyboardLayoutMode.ENGLISH_26 -> "Direct QWERTY · Double-space ."
+            KeyboardLayoutMode.ZHUYIN -> "Traditional Chinese · Hold for 1 2 3"
         }
     }
 
@@ -275,6 +328,93 @@ object AppStrings {
             quickPhrases = listOf(
                 "好的收到～", "稍等一下马上到！", "哈哈哈哈哈太好笑了", "辛苦啦！",
                 "在干嘛呢？", "晚安好梦 🌙", "吃了吗？", "喵喵喵 🐾"
+            )
+        )
+
+        UiLanguage.ZH_TW -> LocalizedCopy(
+            lang = UiLanguage.ZH_TW,
+            appTitle = "貓咪輸入法",
+            appSubtitle = "完全離線 · 零連網權限 · 4 隻貓咪隨時換",
+            statusReady = "準備好了 · 點下方輸入框試打",
+            statusEnabled = "已開啟 · 請點第 2 步切換鍵盤",
+            statusDisabled = "尚未啟用 · 2 步驟開啟貓咪輸入法",
+            chooseCatTitle = "選擇你的鍵盤貓咪",
+            chooseCatHint = "在鍵盤工具列也能隨時換",
+            step1Title = "在系統設定中開啟",
+            step1Desc = "啟用「貓咪輸入法」",
+            step1CtaTodo = "前往開啟",
+            step1CtaDone = "已開啟",
+            step2Title = "切換到貓咪輸入法",
+            step2Desc = "設為目前使用的鍵盤",
+            step2CtaTodo = "前往切換",
+            step2CtaDone = "使用中",
+            playgroundTitle = "試打看看",
+            playgroundNormalHint = "試試快速連打、長按刪除鍵惹牠生氣，或 30 連擊…",
+            playgroundPwdHint = "密碼欄位測試：貓咪會自動遮住眼睛",
+            footerCredit = "Crafted by  X: @maobao_ai",
+            licenseButton = "開源授權",
+            licenseTitle = "開源授權與第三方聲明",
+            panelLayouts = "鍵盤版面",
+            panelSettings = "快速設定",
+            panelCats = "選擇貓咪",
+            panelEmoji = "表情符號",
+            panelClipboard = "剪貼簿",
+            badgeCurrent = "使用中 ✓",
+            badgeSwitch = "切換",
+            setSound = "按鍵音效",
+            setHaptic = "按鍵震動",
+            setBtMute = "藍牙自動靜音",
+            setTheme = "鍵盤主題",
+            setUiLang = "介面語言",
+            setFuzzyPinyin = "模糊音（拼音）",
+            setLexicon = "離線詞庫",
+            setLexiconSub = "匯入詞庫 / 備份",
+            setSwitchIme = "切換輸入法",
+            setSwitchImeSub = "系統鍵盤清單",
+            setAuthor = "關於作者",
+            stateOn = "已開啟",
+            stateMuted = "已靜音",
+            stateOff = "已關閉",
+            stateDark = "深色模式",
+            stateLight = "淺色模式",
+            tabClipboard = "剪貼簿",
+            tabPhrases = "常用語",
+            clipCountFmt = "共 %d/%d 筆",
+            clipLocalHint = "只存在這台手機",
+            clipEmpty = "剪貼簿沒有記錄\n複製的文字會自動出現在這裡 · 自動略過密碼",
+            clipDisabled = "剪貼簿記錄已關閉\n點右上角的齒輪可以重新開啟",
+            clipPin = "置頂",
+            clipUnpin = "取消置頂",
+            clipSavePhrase = "存為常用語",
+            clipDelete = "刪除",
+            clipClearUnpinned = "清空未置頂",
+            clipBatchDone = "完成",
+            clipBatchDelete = "刪除已選 (%d)",
+            clipAddPhrase = "+ 新增常用語",
+            clipAddPhraseHint = "輸入常用語，例如地址、電子郵件或快速回覆…",
+            clipRecentPrefix = "剛複製：",
+            clipSettingsTitle = "剪貼簿設定",
+            clipRecordToggle = "自動記錄剪貼簿",
+            phraseEmpty = "還沒有常用語，點上方按鈕新增，或從剪貼簿存入",
+            lexiconTitle = "離線詞庫管理",
+            lexiconDesc = "內建 170,000+ 注音詞 · 在手機上自動學習，0 連網權限",
+            lexiconImport = "匯入離線詞庫",
+            lexiconExport = "備份個人詞庫",
+            lexiconClearLearned = "清空已學習的詞",
+            lexiconFuzzyLabel = "平翹舌 · 前後鼻音 · n/l · f/h",
+            keySend = "傳送",
+            keySearch = "搜尋",
+            keyGo = "前往",
+            keyNext = "下一個",
+            keyDone = "完成",
+            keyConfirm = "確定",
+            keySpace = "空白",
+            keyClear = "清除",
+            keySymbols = "符號",
+            keyReturn = "返回",
+            quickPhrases = listOf(
+                "好的，收到～", "等我一下，馬上到！", "哈哈哈哈哈太好笑了", "辛苦了！",
+                "在幹嘛？", "晚安，好夢 🌙", "吃飽了嗎？", "喵喵喵 🐾"
             )
         )
 

@@ -65,4 +65,52 @@ object CatKeyboardThemes {
         toolbarActivePillBg = Color.parseColor("#E5587B"),
         toolbarActiveIcon = Color.parseColor("#FFFFFF")
     )
+
+    // Flat Material look of the Zhuyin keyboard: borderless keys, gray space pill, round blue action key
+    val MATERIAL_LIGHT = CatKeyboardColors(
+        background = Color.parseColor("#F2F3F5"),
+        keyBg = Color.parseColor("#FFFFFF"),
+        keyPressedBg = Color.parseColor("#D2D5DA"),
+        keyText = Color.parseColor("#202124"),
+        keyShadow = Color.parseColor("#DADCE0"),
+        fnKeyBg = Color.parseColor("#DADCE0"),
+        fnKeyPressedBg = Color.parseColor("#BDC1C6"),
+        fnKeyText = Color.parseColor("#3C4043"),
+        actionKeyBg = Color.parseColor("#4285F4"),
+        actionKeyPressedBg = Color.parseColor("#3367D6"),
+        actionKeyText = Color.parseColor("#FFFFFF"),
+        candidateText = Color.parseColor("#202124"),
+        firstCandidateBg = Color.parseColor("#D2E3FC"),
+        firstCandidateText = Color.parseColor("#174EA6"),
+        pinyinText = Color.parseColor("#5F6368"),
+        toolbarIcon = Color.parseColor("#5F6368"),
+        toolbarActivePillBg = Color.parseColor("#4285F4"),
+        toolbarActiveIcon = Color.parseColor("#FFFFFF")
+    )
+
+    val MATERIAL_DARK = CatKeyboardColors(
+        background = Color.parseColor("#202124"),
+        keyBg = Color.parseColor("#303134"),
+        keyPressedBg = Color.parseColor("#4A4D51"),
+        keyText = Color.parseColor("#E8EAED"),
+        keyShadow = Color.parseColor("#3C4043"),
+        fnKeyBg = Color.parseColor("#3C4043"),
+        fnKeyPressedBg = Color.parseColor("#5F6368"),
+        fnKeyText = Color.parseColor("#E8EAED"),
+        actionKeyBg = Color.parseColor("#4285F4"),
+        actionKeyPressedBg = Color.parseColor("#3367D6"),
+        actionKeyText = Color.parseColor("#FFFFFF"),
+        candidateText = Color.parseColor("#E8EAED"),
+        firstCandidateBg = Color.parseColor("#394457"),
+        firstCandidateText = Color.parseColor("#AECBFA"),
+        pinyinText = Color.parseColor("#9AA0A6"),
+        toolbarIcon = Color.parseColor("#BDC1C6"),
+        toolbarActivePillBg = Color.parseColor("#4285F4"),
+        toolbarActiveIcon = Color.parseColor("#FFFFFF")
+    )
+
+    fun of(material: Boolean, dark: Boolean): CatKeyboardColors = when {
+        material -> if (dark) MATERIAL_DARK else MATERIAL_LIGHT
+        else -> if (dark) DARK else LIGHT
+    }
 }

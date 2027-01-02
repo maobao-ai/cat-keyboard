@@ -97,7 +97,8 @@ enum class CatSkin(
 enum class KeyboardLayoutMode(val id: String, val title: String, val subtitle: String) {
     PINYIN_9("pinyin_9", "拼音 9 宫格", "单手大键 · 左侧音节筛选"),
     PINYIN_26("pinyin_26", "拼音 26 键", "标准全键 · 大写字母显示"),
-    ENGLISH_26("english_26", "英文 26 键", "英文直输 · 支持大小写切换");
+    ENGLISH_26("english_26", "英文 26 键", "英文直输 · 支持大小写切换"),
+    ZHUYIN("zhuyin", "注音（大千）", "繁體中文 · 聲調可省略");
 
     val isChinese: Boolean get() = this != ENGLISH_26
 
@@ -149,9 +150,10 @@ object CatSkinStore {
         val p = prefs(context)
         val saved = p.getString(KEY_LAYOUT_MODE, null)
         if (saved != null) return KeyboardLayoutMode.fromId(saved)
-        // Smart first-launch default: Chinese devices start in Pinyin 26-Key; English/Global devices start in English 26-Key!
+        // Smart first-launch default: Taiwan devices start in Zhuyin, other Chinese devices in Pinyin 26-Key,
+        // English/Global devices start in English 26-Key!
         return if (com.catime.ime.UiLanguage.isSystemChinese()) {
-            KeyboardLayoutMode.PINYIN_26
+            defaultChineseLayout()
         } else {
             KeyboardLayoutMode.ENGLISH_26
         }
@@ -165,9 +167,12 @@ object CatSkinStore {
         editor.apply()
     }
 
+    private fun defaultChineseLayout(): KeyboardLayoutMode =
+        if (com.catime.ime.UiLanguage.isSystemTaiwan()) KeyboardLayoutMode.ZHUYIN else KeyboardLayoutMode.PINYIN_26
+
     fun getPreferredChineseLayout(context: Context): KeyboardLayoutMode {
         val saved = KeyboardLayoutMode.fromId(
-            prefs(context).getString(KEY_PREFERRED_CN_LAYOUT, KeyboardLayoutMode.PINYIN_26.id)
+            prefs(context).getString(KEY_PREFERRED_CN_LAYOUT, defaultChineseLayout().id)
         )
         return if (saved.isChinese) saved else KeyboardLayoutMode.PINYIN_26
     }

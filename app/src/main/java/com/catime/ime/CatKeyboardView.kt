@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
@@ -12,14 +13,18 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import com.catime.cat.KeyFeedbackType
 import com.catime.cat.KeyboardLayoutMode
+import com.catime.zhuyin.ZhuyinSymbols
+import kotlin.math.min
 
 enum class KeyCode {
     CHAR,
     T9_DIGIT,
     T9_SYLLABLE,
     T9_PUNCT,
+    ZHUYIN,
     CLEAR_COMPOSING,
     SHIFT,
     BACKSPACE,
@@ -38,14 +43,20 @@ data class KeySpec(
     val weight: Float = 1f,
     val isFunction: Boolean = false,
     val isAction: Boolean = false,
-    val isHighlighted: Boolean = false
+    val isHighlighted: Boolean = false,
+    /** Typed instead of [value] when the key is held. */
+    val longPressValue: String = ""
 )
 
+/** What the round action key of the Material style shows. */
+enum class ActionIcon { ENTER, SEARCH, SEND, GO, NEXT, DONE }
+
 /**
- * High-speed custom Canvas keyboard view supporting 3 core layouts + Symbols:
+ * High-speed custom Canvas keyboard view supporting 4 core layouts + Symbols:
  * 1. PINYIN_9   (Chinese 9-Grid T9: uppercase ABC..WXYZ, left dynamic syllable/punct column)
  * 2. PINYIN_26  (Chinese 26-Key QWERTY: uppercase Q..M display, lowercase pinyin input)
  * 3. ENGLISH_26 (English 26-Key QWERTY: lowercase q..m default, Shift toggles Q..M)
+ * 4. ZHUYIN     (Traditional Chinese Dachen 4x10 grid: hold a key for the digit / letter in its corner)
  */
 class CatKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -55,6 +66,9 @@ class CatKeyboardView @JvmOverloads constructor(
 
     interface Listener {
         fun onKeyTriggered(key: KeySpec, centerX: Float, centerY: Float, feedbackType: KeyFeedbackType)
+
+        /** A key with a [KeySpec.longPressValue] was held; its normal tap has already been delivered. */
+        fun onKeyLongPressed(key: KeySpec) {}
     }
 
     var listener: Listener? = null
@@ -68,7 +82,9 @@ class CatKeyboardView @JvmOverloads constructor(
     private var forceAsciiSymbols: Boolean = false
     private var isShiftOn: Boolean = false
     private var isCompactLandscape: Boolean = false
+    private var isMaterialStyle: Boolean = false
     private var actionLabel: String = "Send"
+    private var actionIcon: ActionIcon = ActionIcon.ENTER
     private var copy: LocalizedCopy = AppStrings.current(context)
     private var isComposingActive: Boolean = false
     private var t9Syllables: List<String> = emptyList()
@@ -89,6 +105,17 @@ class CatKeyboardView @JvmOverloads constructor(
             dispatchKey(box)
             handler.postDelayed(this, 62L)
         }
+    }
+
+    // Hold-for-alternate handler (Zhuyin digits / letters, Material English digits)
+    private var longPressSpec: KeySpec? = null
+    private val longPressRunnable = Runnable {
+        val spec = longPressSpec ?: return@Runnable
+        longPressSpec = null
+        if (hapticEnabled) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        listener?.onKeyLongPressed(spec)
     }
 
     private val keyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -118,6 +145,9 @@ class CatKeyboardView @JvmOverloads constructor(
 
     private val shiftPath = Path()
     private val backspacePath = Path()
+    private val iconPath = Path()
+    private val iconRect = RectF()
+    private val textBounds = Rect()
 
     init {
         rebuildModel()
@@ -161,7 +191,8 @@ class CatKeyboardView @JvmOverloads constructor(
     fun setComposingActive(composing: Boolean) {
         if (isComposingActive != composing) {
             isComposingActive = composing
-            if (layoutMode.isChinese && !isSymbolsMode) {
+            // The Zhuyin layout looks the same while composing
+            if (layoutMode.isChinese && layoutMode != KeyboardLayoutMode.ZHUYIN && !isSymbolsMode) {
                 rebuildAndRelayout()
             }
         }
@@ -201,6 +232,21 @@ class CatKeyboardView @JvmOverloads constructor(
         }
     }
 
+    fun setActionIcon(icon: ActionIcon) {
+        if (actionIcon != icon) {
+            actionIcon = icon
+            invalidate()
+        }
+    }
+
+    /** Flat Gboard-like look: borderless keys with corner hints, a space pill and a round action key. */
+    fun setMaterialStyle(material: Boolean) {
+        if (isMaterialStyle != material) {
+            isMaterialStyle = material
+            rebuildAndRelayout()
+        }
+    }
+
     fun setCompactLandscape(compact: Boolean) {
         if (isCompactLandscape != compact) {
             isCompactLandscape = compact
@@ -211,6 +257,7 @@ class CatKeyboardView @JvmOverloads constructor(
     fun cancelAllTouches() {
         activePointers.clear()
         stopBackspaceRepeat()
+        cancelLongPress()
         invalidate()
     }
 
@@ -225,6 +272,7 @@ class CatKeyboardView @JvmOverloads constructor(
             isSymbolsMode -> buildSymbolsRows()
             layoutMode == KeyboardLayoutMode.PINYIN_9 -> buildPinyin9Rows()
             layoutMode == KeyboardLayoutMode.PINYIN_26 -> buildQwertyRows(chineseUppercase = true)
+            layoutMode == KeyboardLayoutMode.ZHUYIN -> buildZhuyinRows()
             else -> buildQwertyRows(chineseUppercase = false)
         }
         rows = modelRows.map { r -> r.map { KeyBox(it) } }
@@ -242,7 +290,10 @@ class CatKeyboardView @JvmOverloads constructor(
             }
         }
 
-        val r1 = "qwertyuiop".map { makeLetterKey(it) }
+        val r1 = "qwertyuiop".mapIndexed { i, ch ->
+            val digit = "1234567890"[i].toString()
+            if (isMaterialStyle) makeLetterKey(ch).copy(subLabel = digit, longPressValue = digit) else makeLetterKey(ch)
+        }
         val r2 = "asdfghjkl".map { makeLetterKey(it) }
         val r3 = buildList {
             if (chineseUppercase) {
@@ -259,6 +310,9 @@ class CatKeyboardView @JvmOverloads constructor(
             "zxcvbnm".forEach { add(makeLetterKey(it)) }
             add(KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.48f, isFunction = true))
         }
+        if (isMaterialStyle) {
+            return listOf(r1, r2, r3, buildMaterialBottomRow("?123", ",", copy.keySpace, "."))
+        }
         val r4 = listOf(
             KeySpec(KeyCode.MODE_SYMBOLS, "123", weight = 1.55f, isFunction = true),
             KeySpec(KeyCode.COMMA, if (chineseUppercase) "，" else ",", weight = 1.0f),
@@ -267,6 +321,47 @@ class CatKeyboardView @JvmOverloads constructor(
             KeySpec(KeyCode.ACTION, actionLabel, weight = 2.15f, isAction = true)
         )
         return listOf(r1, r2, r3, r4)
+    }
+
+    private fun buildMaterialBottomRow(
+        modeLabel: String,
+        comma: String,
+        spaceLabel: String,
+        period: String
+    ): List<KeySpec> = listOf(
+        KeySpec(KeyCode.MODE_SYMBOLS, modeLabel, weight = 1.5f, isFunction = true),
+        KeySpec(KeyCode.CHAR, comma, weight = 1f),
+        KeySpec(KeyCode.LANG_TOGGLE, "中/英", weight = 1f, isFunction = true),
+        KeySpec(KeyCode.SPACE, spaceLabel, value = " ", weight = 4f),
+        KeySpec(KeyCode.CHAR, period, weight = 1f),
+        KeySpec(KeyCode.ACTION, actionLabel, weight = 1.5f, isAction = true)
+    )
+
+    /**
+     * Standard Dachen arrangement on a 4x10 grid, each key with the digit, letter or punctuation mark of the
+     * same physical key in its corner. ㄦ and backspace sit in the bottom row, which keeps all columns aligned.
+     */
+    private fun buildZhuyinRows(): List<List<KeySpec>> {
+        fun zhuyinKey(symbol: Char, hint: Char) = KeySpec(
+            KeyCode.ZHUYIN, symbol.toString(), subLabel = hint.toString(), longPressValue = hint.toString()
+        )
+        fun row(symbols: String, hints: String) = symbols.mapIndexed { i, c -> zhuyinKey(c, hints[i]) }
+
+        return listOf(
+            row("ㄅㄉˇˋㄓˊ˙ㄚㄞㄢ", "1234567890"),
+            row("ㄆㄊㄍㄐㄔㄗㄧㄛㄟㄣ", "qwertyuiop"),
+            row("ㄇㄋㄎㄑㄕㄘㄨㄜㄠㄤ", "asdfghjkl："),
+            row("ㄈㄌㄏㄒㄖㄙㄩㄝㄡㄥ", "zxcvbnm…！？"),
+            listOf(
+                KeySpec(KeyCode.MODE_SYMBOLS, "?123", weight = 1.5f, isFunction = true),
+                KeySpec(KeyCode.CHAR, "，", subLabel = "。", longPressValue = "。"),
+                KeySpec(KeyCode.LANG_TOGGLE, "中/英", isFunction = true),
+                KeySpec(KeyCode.SPACE, "注音", value = " ", weight = 2.9f),
+                KeySpec(KeyCode.ZHUYIN, "ㄦ"),
+                KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.2f, isFunction = true),
+                KeySpec(KeyCode.ACTION, actionLabel, weight = 1.4f, isAction = true)
+            )
+        )
     }
 
     private fun buildPinyin9Rows(): List<List<KeySpec>> {
@@ -332,21 +427,27 @@ class CatKeyboardView @JvmOverloads constructor(
 
     private fun buildSymbolsRows(): List<List<KeySpec>> {
         val cnMode = layoutMode.isChinese && !forceAsciiSymbols
+        val traditional = layoutMode == KeyboardLayoutMode.ZHUYIN
         val r1 = "1234567890".map { KeySpec(KeyCode.CHAR, it.toString()) }
         val r2 = if (cnMode) {
-            listOf("@", "#", "￥", "%", "&", "*", "-", "+", "(", ")").map { KeySpec(KeyCode.CHAR, it) }
+            listOf("@", "#", if (traditional) "$" else "￥", "%", "&", "*", "-", "+", "(", ")").map { KeySpec(KeyCode.CHAR, it) }
         } else {
             listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")").map { KeySpec(KeyCode.CHAR, it) }
         }
         val r3 = buildList {
             if (cnMode) {
                 add(KeySpec(KeyCode.CHAR, "。", weight = 1.2f))
-                listOf("！", "？", "：", "；", "“", "”", "、").forEach { add(KeySpec(KeyCode.CHAR, it)) }
+                val quotes = if (traditional) listOf("「", "」") else listOf("“", "”")
+                (listOf("！", "？", "：", "；") + quotes + "、").forEach { add(KeySpec(KeyCode.CHAR, it)) }
             } else {
                 add(KeySpec(KeyCode.CHAR, "!", weight = 1.2f))
                 listOf("?", ":", ";", "\"", "'", "/", "~").forEach { add(KeySpec(KeyCode.CHAR, it)) }
             }
             add(KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.5f, isFunction = true))
+        }
+        if (isMaterialStyle) {
+            val returnLabel = if (traditional) "ㄅㄆㄇ" else "ABC"
+            return listOf(r1, r2, r3, buildMaterialBottomRow(returnLabel, if (cnMode) "，" else ",", "", "."))
         }
         val r4 = listOf(
             KeySpec(KeyCode.MODE_SYMBOLS, copy.keyReturn, weight = 1.55f, isFunction = true),
@@ -360,7 +461,7 @@ class CatKeyboardView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val desiredH = dp(if (isCompactLandscape) 168f else 224f).toInt()
+        val desiredH = dp(bodyHeightDp(isMaterialStyle, isCompactLandscape)).toInt()
         val h = resolveSize(desiredH, heightMeasureSpec)
         setMeasuredDimension(w, h)
     }
@@ -373,6 +474,10 @@ class CatKeyboardView @JvmOverloads constructor(
     private fun layoutKeys(w: Int, h: Int) {
         if (w <= 0 || h <= 0 || rows.isEmpty()) return
         val isNineGrid = (!isSymbolsMode && layoutMode == KeyboardLayoutMode.PINYIN_9)
+        if (isMaterialStyle) {
+            layoutMaterialKeys(w, h)
+            return
+        }
         val padX = dp(if (isNineGrid) 7f else 6f)
         val padTop = dp(5f)
         val padBottom = dp(7f)
@@ -404,8 +509,164 @@ class CatKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Borderless keys need no gaps: every pixel belongs to a key. Shorter letter rows are centered on the grid. */
+    private fun layoutMaterialKeys(w: Int, h: Int) {
+        val padX = dp(4f)
+        val padTop = dp(2f)
+        val rowHeight = (h - padTop - dp(4f)) / rows.size
+        val unit = (w - padX * 2f) / 10f
+        for ((rowIndex, row) in rows.withIndex()) {
+            val top = padTop + rowIndex * rowHeight
+            val totalWeight = row.sumOf { it.spec.weight.toDouble() }.toFloat()
+            val isLetterRow = row.all { it.spec.weight == 1f }
+            val keyUnit = if (isLetterRow) unit else unit * 10f / totalWeight
+            var curX = (w - keyUnit * totalWeight) / 2f
+            for (box in row) {
+                val kw = keyUnit * box.spec.weight
+                box.rect.set(curX, top, curX + kw, top + rowHeight)
+                curX += kw
+            }
+        }
+    }
+
+    private fun drawMaterialKey(canvas: Canvas, box: KeyBox, isPressed: Boolean) {
+        val spec = box.spec
+        val r = box.rect
+        val cx = r.centerX()
+        val cy = r.centerY()
+
+        when (spec.code) {
+            KeyCode.ACTION -> {
+                keyBgPaint.color = if (isPressed) colors.actionKeyPressedBg else colors.actionKeyBg
+                canvas.drawCircle(cx, cy, min(min(r.width(), r.height()) * 0.5f - dp(2f), dp(22f)), keyBgPaint)
+                drawActionIcon(canvas, cx, cy)
+                return
+            }
+            KeyCode.SPACE -> {
+                val halfH = min(r.height() * 0.5f - dp(4f), dp(16f))
+                keyBgPaint.color = if (isPressed) colors.fnKeyPressedBg else colors.fnKeyBg
+                canvas.drawRoundRect(
+                    r.left + dp(3f), cy - halfH, r.right - dp(3f), cy + halfH, dp(6f), dp(6f), keyBgPaint
+                )
+                smallTextPaint.textSize = dp(13f)
+                smallTextPaint.color = colors.fnKeyText
+                drawCentered(canvas, spec.label, cx, cy, smallTextPaint)
+                return
+            }
+            else -> if (isPressed) {
+                keyBgPaint.color = colors.keyPressedBg
+                canvas.drawRoundRect(
+                    r.left + dp(1.5f), r.top + dp(1.5f), r.right - dp(1.5f), r.bottom - dp(1.5f),
+                    dp(8f), dp(8f), keyBgPaint
+                )
+            }
+        }
+
+        when (spec.code) {
+            KeyCode.SHIFT -> drawShiftIcon(canvas, cx, cy)
+            KeyCode.BACKSPACE -> drawBackspaceIcon(canvas, cx, cy)
+            KeyCode.LANG_TOGGLE -> drawGlobeIcon(canvas, cx, cy)
+            KeyCode.MODE_SYMBOLS -> {
+                smallTextPaint.textSize = dp(15f)
+                smallTextPaint.color = colors.fnKeyText
+                drawCentered(canvas, spec.label, cx, cy, smallTextPaint)
+            }
+            else -> {
+                val isToneMark = spec.code == KeyCode.ZHUYIN && ZhuyinSymbols.isTone(spec.label[0])
+                val labelY = if (spec.subLabel.isEmpty()) cy else cy + dp(4f)
+                keyTextPaint.color = colors.keyText
+                keyTextPaint.textSize = dp(
+                    when {
+                        isToneMark -> 28f
+                        spec.code == KeyCode.ZHUYIN -> 21f
+                        else -> 22f
+                    }
+                )
+                if (isToneMark || isCjkPunctuation(spec.label)) {
+                    // These glyphs fill only a corner of their box: center the ink instead
+                    keyTextPaint.getTextBounds(spec.label, 0, spec.label.length, textBounds)
+                    val inkX = keyTextPaint.measureText(spec.label) * 0.5f - textBounds.exactCenterX()
+                    canvas.drawText(spec.label, cx + inkX, labelY - textBounds.exactCenterY(), keyTextPaint)
+                } else {
+                    drawCentered(canvas, spec.label, cx, labelY, keyTextPaint)
+                }
+                if (spec.subLabel.isNotEmpty()) {
+                    subTextPaint.textSize = dp(10.5f)
+                    subTextPaint.color = colors.pinyinText
+                    canvas.drawText(spec.subLabel, min(cx + dp(11f), r.right - dp(5f)), r.top + dp(12f), subTextPaint)
+                }
+            }
+        }
+    }
+
+    private fun isCjkPunctuation(s: String): Boolean = s.length == 1 && s[0] in "，。、！？：；「」"
+
+    private fun drawCentered(canvas: Canvas, label: String, cx: Float, cy: Float, paint: Paint) {
+        val fm = paint.fontMetrics
+        canvas.drawText(label, cx, cy - (fm.ascent + fm.descent) * 0.5f, paint)
+    }
+
+    private fun drawGlobeIcon(canvas: Canvas, cx: Float, cy: Float) {
+        iconStrokePaint.color = colors.fnKeyText
+        val r = dp(8.5f)
+        canvas.drawCircle(cx, cy, r, iconStrokePaint)
+        iconRect.set(cx - r * 0.45f, cy - r, cx + r * 0.45f, cy + r)
+        canvas.drawOval(iconRect, iconStrokePaint)
+        canvas.drawLine(cx - r * 0.9f, cy - r * 0.38f, cx + r * 0.9f, cy - r * 0.38f, iconStrokePaint)
+        canvas.drawLine(cx - r * 0.9f, cy + r * 0.38f, cx + r * 0.9f, cy + r * 0.38f, iconStrokePaint)
+    }
+
+    private fun drawActionIcon(canvas: Canvas, cx: Float, cy: Float) {
+        iconStrokePaint.color = colors.actionKeyText
+        iconStrokePaint.strokeWidth = dp(2f)
+        val u = dp(1f)
+        fun line(vararg p: Float) {
+            iconPath.reset()
+            iconPath.moveTo(cx + p[0] * u, cy + p[1] * u)
+            for (i in 2 until p.size step 2) iconPath.lineTo(cx + p[i] * u, cy + p[i + 1] * u)
+            canvas.drawPath(iconPath, iconStrokePaint)
+        }
+        when (actionIcon) {
+            ActionIcon.ENTER -> {
+                line(7f, -6f, 7f, 1.5f, -7f, 1.5f)
+                line(-3f, -2.5f, -7f, 1.5f, -3f, 5.5f)
+            }
+            ActionIcon.SEARCH -> {
+                canvas.drawCircle(cx - 1.5f * u, cy - 1.5f * u, 5f * u, iconStrokePaint)
+                line(2.3f, 2.3f, 7f, 7f)
+            }
+            ActionIcon.SEND -> {
+                iconPath.reset()
+                iconPath.moveTo(cx - 7f * u, cy - 7f * u)
+                iconPath.lineTo(cx + 8.5f * u, cy)
+                iconPath.lineTo(cx - 7f * u, cy + 7f * u)
+                iconPath.lineTo(cx - 7f * u, cy + 1.6f * u)
+                iconPath.lineTo(cx + 2f * u, cy)
+                iconPath.lineTo(cx - 7f * u, cy - 1.6f * u)
+                iconPath.close()
+                keyBgPaint.color = colors.actionKeyText
+                canvas.drawPath(iconPath, keyBgPaint)
+            }
+            ActionIcon.GO -> {
+                line(-7f, 0f, 7f, 0f)
+                line(1.5f, -5.5f, 7f, 0f, 1.5f, 5.5f)
+            }
+            ActionIcon.NEXT -> {
+                line(-8f, 0f, 4f, 0f)
+                line(-1f, -5f, 4f, 0f, -1f, 5f)
+                line(7.5f, -5.5f, 7.5f, 5.5f)
+            }
+            ActionIcon.DONE -> line(-6.5f, 0.5f, -2f, 5f, 7f, -4.5f)
+        }
+        iconStrokePaint.strokeWidth = dp(1.55f)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (isMaterialStyle) {
+            for (row in rows) for (box in row) drawMaterialKey(canvas, box, isPressed(box))
+            return
+        }
         val corner = dp(7.5f)
         val shadowOffset = dp(1.1f)
 
@@ -413,7 +674,7 @@ class CatKeyboardView @JvmOverloads constructor(
             for (box in row) {
                 val spec = box.spec
                 val r = box.rect
-                val isPressed = activePointers.values.any { it === box }
+                val isPressed = isPressed(box)
 
                 // Subtle bottom key lip shadow
                 keyShadowPaint.color = colors.keyShadow
@@ -523,6 +784,9 @@ class CatKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Compares positions, because a key press can rebuild the boxes (e.g. when composing starts). */
+    private fun isPressed(box: KeyBox): Boolean = activePointers.values.any { it === box || it.rect == box.rect }
+
     private fun drawShiftIcon(canvas: Canvas, cx: Float, cy: Float) {
         iconStrokePaint.color = if (isShiftOn && !isChinese()) colors.actionKeyBg else colors.fnKeyText
         iconStrokePaint.style = if (isShiftOn && !isChinese()) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
@@ -598,7 +862,12 @@ class CatKeyboardView @JvmOverloads constructor(
                         hit.spec.code == KeyCode.SHIFT)
                 ) {
                     activePointers[pointerId] = hit
+                    cancelLongPress()
                     dispatchKey(hit)
+                    if (hit.spec.longPressValue.isNotEmpty()) {
+                        longPressSpec = hit.spec
+                        handler.postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout().toLong())
+                    }
                     if (hit.spec.code == KeyCode.BACKSPACE) {
                         repeatingBackspaceBox = hit
                         handler.removeCallbacks(backspaceRepeater)
@@ -638,6 +907,9 @@ class CatKeyboardView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val prev = activePointers.remove(pointerId)
+                if (prev != null && prev.spec === longPressSpec) {
+                    cancelLongPress()
+                }
                 if (prev != null && prev === repeatingBackspaceBox) {
                     stopBackspaceRepeat()
                 }
@@ -651,6 +923,12 @@ class CatKeyboardView @JvmOverloads constructor(
             }
         }
         return true
+    }
+
+    override fun cancelLongPress() {
+        super.cancelLongPress()
+        longPressSpec = null
+        handler.removeCallbacks(longPressRunnable)
     }
 
     private fun stopBackspaceRepeat() {
@@ -667,7 +945,7 @@ class CatKeyboardView @JvmOverloads constructor(
             KeyCode.BACKSPACE, KeyCode.CLEAR_COMPOSING -> KeyFeedbackType.DELETE
             KeyCode.SPACE -> KeyFeedbackType.SPACE
             KeyCode.ACTION -> KeyFeedbackType.ACTION
-            KeyCode.CHAR, KeyCode.T9_DIGIT, KeyCode.T9_PUNCT, KeyCode.T9_SYLLABLE, KeyCode.COMMA -> KeyFeedbackType.LETTER
+            KeyCode.CHAR, KeyCode.T9_DIGIT, KeyCode.T9_PUNCT, KeyCode.T9_SYLLABLE, KeyCode.ZHUYIN, KeyCode.COMMA -> KeyFeedbackType.LETTER
             else -> KeyFeedbackType.OTHER
         }
         listener?.onKeyTriggered(box.spec, box.rect.centerX(), box.rect.centerY(), fbType)
@@ -705,5 +983,13 @@ class CatKeyboardView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         cancelAllTouches()
+    }
+
+    companion object {
+        /** Height of the key area. The Zhuyin layout has five rows instead of four. */
+        fun bodyHeightDp(material: Boolean, landscape: Boolean): Float = when {
+            material -> if (landscape) 184f else 248f
+            else -> if (landscape) 168f else 224f
+        }
     }
 }

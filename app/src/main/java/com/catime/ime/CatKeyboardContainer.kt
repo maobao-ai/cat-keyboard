@@ -114,6 +114,10 @@ private class LayoutSchematicView(
                 val fm = textPaint.fontMetrics
                 canvas.drawText("拼 QW", width * 0.5f, height * 0.5f - (fm.ascent + fm.descent) * 0.5f, textPaint)
             }
+            KeyboardLayoutMode.ZHUYIN -> {
+                val fm = textPaint.fontMetrics
+                canvas.drawText("ㄅㄆㄇ", width * 0.5f, height * 0.5f - (fm.ascent + fm.descent) * 0.5f, textPaint)
+            }
             KeyboardLayoutMode.ENGLISH_26 -> {
                 val fm = textPaint.fontMetrics
                 canvas.drawText("EN az", width * 0.5f, height * 0.5f - (fm.ascent + fm.descent) * 0.5f, textPaint)
@@ -315,6 +319,7 @@ class CatKeyboardContainer(
 
     interface HostCallbacks {
         fun onKeyPressed(key: KeySpec)
+        fun onKeyLongPressed(key: KeySpec)
         fun onCandidateSelected(candidate: Candidate)
         fun onCandidateLongPressed(candidate: Candidate): Boolean
         fun onUndoSelectedStepRequested()
@@ -336,7 +341,8 @@ class CatKeyboardContainer(
     private fun dpF(v: Float): Float = v * density
 
     private var isDarkMode = CatSkinStore.isDarkMode(context)
-    private var themeColors = if (isDarkMode) CatKeyboardThemes.DARK else CatKeyboardThemes.LIGHT
+    private var isMaterialStyle = usesMaterialStyle(CatSkinStore.getLayoutMode(context))
+    private var themeColors = CatKeyboardThemes.of(isMaterialStyle, isDarkMode)
     private var copy: LocalizedCopy = AppStrings.current(context)
     private var savedModeBeforeAutoEnglish: KeyboardLayoutMode? = null
 
@@ -413,7 +419,7 @@ class CatKeyboardContainer(
 
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val headerDp = if (isLandscape) 46f else 56f
-        val bodyDp = if (isLandscape) 168f else 224f
+        val bodyDp = CatKeyboardView.bodyHeightDp(isMaterialStyle, isLandscape)
         val headerH = dp(headerDp)
         headerFrame = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, headerH)
@@ -582,6 +588,7 @@ class CatKeyboardContainer(
         keyboardView = CatKeyboardView(context).apply {
             hapticEnabled = CatSkinStore.isHapticEnabled(context)
             setCompactLandscape(isLandscape)
+            setMaterialStyle(isMaterialStyle)
             setLayoutMode(initialLayout)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
             listener = object : CatKeyboardView.Listener {
@@ -596,6 +603,10 @@ class CatKeyboardContainer(
                     val overlayY = centerY + bodyStack.top
                     catOverlay.onKeyStrike(overlayX, overlayY, feedbackType)
                     callbacks?.onKeyPressed(key)
+                }
+
+                override fun onKeyLongPressed(key: KeySpec) {
+                    callbacks?.onKeyLongPressed(key)
                 }
             }
         }
@@ -927,10 +938,33 @@ class CatKeyboardContainer(
             savedModeBeforeAutoEnglish = null
             CatSkinStore.setLayoutMode(context, mode)
         }
+        syncKeyboardStyle(mode)
         syncKeyboardIconBadge()
         if (activePanel == "layouts") {
             showPanel("layouts")
         }
+    }
+
+    /**
+     * Zhuyin uses the flat Material look. English keeps it for people who type Zhuyin, so that
+     * switching back and forth changes neither the colors nor the keyboard height.
+     */
+    private fun usesMaterialStyle(mode: KeyboardLayoutMode): Boolean = when (mode) {
+        KeyboardLayoutMode.ZHUYIN -> true
+        KeyboardLayoutMode.ENGLISH_26 ->
+            CatSkinStore.getPreferredChineseLayout(context) == KeyboardLayoutMode.ZHUYIN
+        else -> false
+    }
+
+    private fun syncKeyboardStyle(mode: KeyboardLayoutMode) {
+        val material = usesMaterialStyle(mode)
+        if (material == isMaterialStyle) return
+        isMaterialStyle = material
+        keyboardView.setMaterialStyle(material)
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        bodyStack.layoutParams.height = dp(CatKeyboardView.bodyHeightDp(material, isLandscape))
+        bodyStack.requestLayout()
+        applyTheme()
     }
 
     fun refreshLocalization() {
@@ -989,10 +1023,19 @@ class CatKeyboardContainer(
             "layouts" -> {
                 val cur = keyboardView.getLayoutMode()
                 // Show English 26-Key first for English UI, Pinyin 9-Grid first for Chinese UI
-                val orderedModes = if (copy.lang == UiLanguage.EN) {
-                    listOf(KeyboardLayoutMode.ENGLISH_26, KeyboardLayoutMode.PINYIN_26, KeyboardLayoutMode.PINYIN_9)
-                } else {
-                    listOf(KeyboardLayoutMode.PINYIN_9, KeyboardLayoutMode.PINYIN_26, KeyboardLayoutMode.ENGLISH_26)
+                val orderedModes = when (copy.lang) {
+                    UiLanguage.EN -> listOf(
+                        KeyboardLayoutMode.ENGLISH_26, KeyboardLayoutMode.PINYIN_26,
+                        KeyboardLayoutMode.PINYIN_9, KeyboardLayoutMode.ZHUYIN
+                    )
+                    UiLanguage.ZH_TW -> listOf(
+                        KeyboardLayoutMode.ZHUYIN, KeyboardLayoutMode.ENGLISH_26,
+                        KeyboardLayoutMode.PINYIN_26, KeyboardLayoutMode.PINYIN_9
+                    )
+                    else -> listOf(
+                        KeyboardLayoutMode.PINYIN_9, KeyboardLayoutMode.PINYIN_26,
+                        KeyboardLayoutMode.ENGLISH_26, KeyboardLayoutMode.ZHUYIN
+                    )
                 }
                 orderedModes.forEach { mode ->
                     panelContainer.addView(buildLayoutModeCard(mode, selected = (mode == cur && !keyboardView.isSymbols())))
@@ -1052,8 +1095,7 @@ class CatKeyboardContainer(
                         val fStatus = when {
                             fCount == 0 -> copy.stateOff
                             fCount == 4 -> copy.stateOn
-                            copy.lang == UiLanguage.ZH -> "已开 ${fCount} 项"
-                            else -> "$fCount/4 On"
+                            else -> copy.pick("已开 ${fCount} 项", "已開 ${fCount} 項", "$fCount/4 On")
                         }
                         buildSettingTile(
                             title = copy.setFuzzyPinyin,
@@ -1938,7 +1980,7 @@ class CatKeyboardContainer(
     fun applyConfiguration(newConfig: Configuration) {
         val isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
         val headerDp = if (isLandscape) 46f else 56f
-        val bodyDp = if (isLandscape) 168f else 224f
+        val bodyDp = CatKeyboardView.bodyHeightDp(isMaterialStyle, isLandscape)
         val targetHeaderH = dp(headerDp)
         val targetBodyH = dp(bodyDp)
         var changed = false
@@ -1970,7 +2012,7 @@ class CatKeyboardContainer(
     }
 
     private fun applyTheme() {
-        themeColors = if (isDarkMode) CatKeyboardThemes.DARK else CatKeyboardThemes.LIGHT
+        themeColors = CatKeyboardThemes.of(isMaterialStyle, isDarkMode)
         background = GradientDrawable().apply {
             setColor(themeColors.background)
             cornerRadii = floatArrayOf(

@@ -4,4 +4,5 @@
     <string name="ime_name">MaobaoCat</string>
     <string name="subtype_en_us">English (MaobaoCat)</string>
     <string name="subtype_zh_cn">Chinese Pinyin (MaobaoCat)</string>
+    <string name="subtype_zh_tw">Chinese Zhuyin (MaobaoCat)</string>
 </resources>

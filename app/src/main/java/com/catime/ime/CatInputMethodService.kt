@@ -24,19 +24,24 @@ import com.catime.cat.KeyboardLayoutMode
 import com.catime.clipboard.ClipboardStore
 import com.catime.pinyin.Candidate
 import com.catime.pinyin.OfflinePinyinEngine
+import com.catime.zhuyin.ZhuyinEngine
+import com.catime.zhuyin.ZhuyinSymbols
 
 /**
  * Android System InputMethodService for CatIME.
- * Supports Pinyin 9-Grid (T9 + left syllable filter), Pinyin 26-Key (uppercase display), and English 26-Key.
+ * Supports Pinyin 9-Grid (T9 + left syllable filter), Pinyin 26-Key (uppercase display), English 26-Key
+ * and Zhuyin (Traditional Chinese, Dachen arrangement).
  */
 class CatInputMethodService : InputMethodService() {
 
     private data class SelectedStep(
         val text: String,
-        val consumedRaw: String
+        val consumedRaw: String,
+        val reading: String = ""
     )
 
     private lateinit var pinyinEngine: OfflinePinyinEngine
+    private lateinit var zhuyinEngine: ZhuyinEngine
     private lateinit var soundEngine: CatSoundEngine
     private lateinit var clipboardStore: ClipboardStore
     private var clipboardManager: ClipboardManager? = null
@@ -67,6 +72,9 @@ class CatInputMethodService : InputMethodService() {
     private var lastT9PunctTapMs = 0L
     private var lastEnglishSpaceMs = 0L
 
+    // Composing text before the last Zhuyin key, restored when that key turns out to be a long press
+    private var rawBeforeLastZhuyinKey: String? = null
+
     private fun hasActiveComposing(): Boolean = composingBuffer.isNotEmpty() || selectedSteps.isNotEmpty()
 
     private fun selectedPrefixText(): String =
@@ -75,6 +83,7 @@ class CatInputMethodService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         pinyinEngine = OfflinePinyinEngine(this)
+        zhuyinEngine = ZhuyinEngine(this)
         soundEngine = CatSoundEngine(this)
         clipboardStore = ClipboardStore.getInstance(this)
         Thread { pinyinEngine.ensureLoaded() }.start()
@@ -92,6 +101,7 @@ class CatInputMethodService : InputMethodService() {
             },
             onLexiconChanged = {
                 Thread { pinyinEngine.reloadUserLexicon() }.start()
+                zhuyinEngine.reloadUserLexicon()
             }
         )
     }
@@ -148,6 +158,7 @@ class CatInputMethodService : InputMethodService() {
         val root = CatKeyboardContainer(this, soundEngine, clipboardStore)
         root.callbacks = object : CatKeyboardContainer.HostCallbacks {
             override fun onKeyPressed(key: KeySpec) = handleKey(key)
+            override fun onKeyLongPressed(key: KeySpec) = handleKeyLongPress(key)
             override fun onCandidateSelected(candidate: Candidate) = commitCandidate(candidate)
             override fun onCandidateLongPressed(candidate: Candidate): Boolean = handleCandidateLongPress(candidate)
             override fun onUndoSelectedStepRequested() = undoLastSelectedStep()
@@ -156,6 +167,7 @@ class CatInputMethodService : InputMethodService() {
                 commitHostText(currentInputConnection, text)
             }
             override fun onLayoutModeChanged(mode: KeyboardLayoutMode) {
+                if (mode == KeyboardLayoutMode.ZHUYIN) zhuyinEngine.preload()
                 resetComposing(clearTextInHost = true)
             }
             override fun onSwitchImeRequested() {
@@ -282,6 +294,7 @@ class CatInputMethodService : InputMethodService() {
         clipListener?.let { l -> runCatching { clipboardManager?.removePrimaryClipChangedListener(l) } }
         skinPrefListener?.let { CatSkinStore.unregisterListener(this, it) }
         soundEngine.release()
+        zhuyinEngine.release()
     }
 
     private fun setHostComposing(ic: InputConnection?, text: String) {
@@ -333,6 +346,7 @@ class CatInputMethodService : InputMethodService() {
             )
 
         root.setFieldContext(isPassword = isPasswordField, preferAsciiEnglish = preferAsciiEnglish)
+        if (CatSkinStore.getPreferredChineseLayout(this) == KeyboardLayoutMode.ZHUYIN) zhuyinEngine.preload()
 
         val isNumericOrDateTime = (cls == InputType.TYPE_CLASS_NUMBER ||
             cls == InputType.TYPE_CLASS_PHONE ||
@@ -370,6 +384,20 @@ class CatInputMethodService : InputMethodService() {
             defaultActionLabel
         }
         kb.setActionLabel(label)
+        kb.setActionIcon(
+            if (hasActiveComposing()) {
+                ActionIcon.ENTER
+            } else {
+                when (currentImeAction) {
+                    EditorInfo.IME_ACTION_SEND -> ActionIcon.SEND
+                    EditorInfo.IME_ACTION_SEARCH -> ActionIcon.SEARCH
+                    EditorInfo.IME_ACTION_GO -> ActionIcon.GO
+                    EditorInfo.IME_ACTION_NEXT -> ActionIcon.NEXT
+                    EditorInfo.IME_ACTION_DONE -> ActionIcon.DONE
+                    else -> ActionIcon.ENTER
+                }
+            }
+        )
     }
 
     private fun undoLastSelectedStep() {
@@ -382,10 +410,31 @@ class CatInputMethodService : InputMethodService() {
 
     private fun handleCandidateLongPress(candidate: Candidate): Boolean {
         if (candidate.isEmoji) return false
-        pinyinEngine.removeUserWord(candidate.text)
-        Toast.makeText(this, "已重置词频: ${candidate.text}", Toast.LENGTH_SHORT).show()
+        if (candidate.reading.isNotEmpty()) {
+            zhuyinEngine.removeUserWord(candidate.text)
+        } else {
+            pinyinEngine.removeUserWord(candidate.text)
+        }
+        val message = if (AppStrings.current(this).lang == UiLanguage.ZH_TW) "已重設詞頻" else "已重置词频"
+        Toast.makeText(this, "$message: ${candidate.text}", Toast.LENGTH_SHORT).show()
         refreshCandidates()
         return true
+    }
+
+    /** The tap of [key] was already handled on touch down: take it back and type the alternate instead. */
+    private fun handleKeyLongPress(key: KeySpec) {
+        val ic = currentInputConnection ?: return
+        val rawBefore = rawBeforeLastZhuyinKey
+        if (key.code == KeyCode.ZHUYIN && rawBefore != null) {
+            composingBuffer.clear()
+            composingBuffer.append(rawBefore)
+            refreshCandidates()
+            commitBestComposingIfNeeded()
+        } else if (ic.getTextBeforeCursor(key.value.length, 0)?.toString() == key.value) {
+            ic.deleteSurroundingText(key.value.length, 0)
+        }
+        rawBeforeLastZhuyinKey = null
+        commitHostText(ic, key.longPressValue)
     }
 
     private fun handleKey(key: KeySpec) {
@@ -408,6 +457,22 @@ class CatInputMethodService : InputMethodService() {
                     if (kb.isShift() && mode == KeyboardLayoutMode.ENGLISH_26) {
                         kb.setShift(false)
                     }
+                }
+            }
+
+            KeyCode.ZHUYIN -> {
+                val symbol = key.value[0]
+                if (ZhuyinSymbols.isTone(symbol) && composingBuffer.isEmpty()) {
+                    // A tone mark with nothing to modify is typed as is
+                    rawBeforeLastZhuyinKey = null
+                    commitBestComposingIfNeeded()
+                    commitHostText(ic, key.value)
+                } else {
+                    val before = composingBuffer.toString()
+                    rawBeforeLastZhuyinKey = before
+                    composingBuffer.clear()
+                    composingBuffer.append(ZhuyinSymbols.append(before, symbol))
+                    refreshCandidates()
                 }
             }
 
@@ -590,6 +655,11 @@ class CatInputMethodService : InputMethodService() {
                 candidates = currentCandidates
             )
             root.keyboardView.setT9State(true, t9Res.matchedSyllables, pinnedT9Syllable)
+        } else if (mode == KeyboardLayoutMode.ZHUYIN) {
+            currentCandidates = zhuyinEngine.query(raw)
+            setHostComposing(ic, prefix + raw)
+            root.updateCandidates(selectedPrefix = prefix, composingPinyin = raw, candidates = currentCandidates)
+            root.keyboardView.setComposingActive(true)
         } else {
             currentCandidates = pinyinEngine.query(raw, maxCount = 180)
             val displayPinyin = pinyinEngine.formatComposing(raw)
@@ -630,7 +700,9 @@ class CatInputMethodService : InputMethodService() {
 
             val finalSentence = finalWords.joinToString("")
             commitHostText(ic, finalSentence)
-            if (!candidate.isEmoji) {
+            if (mode == KeyboardLayoutMode.ZHUYIN) {
+                learnZhuyin(candidate)
+            } else if (!candidate.isEmoji) {
                 pinyinEngine.recordSelection(
                     word = candidate.text,
                     fullSentence = finalSentence,
@@ -641,7 +713,7 @@ class CatInputMethodService : InputMethodService() {
             clearComposingInternal(finishInHost = false, clearTextInHost = false)
         } else {
             // Partial prefix selection: push to selectedSteps stack (supports Backspace undo & full-sentence learning!)
-            selectedSteps.add(SelectedStep(candidate.text, consumedRaw))
+            selectedSteps.add(SelectedStep(candidate.text, consumedRaw, candidate.reading))
             composingBuffer.delete(0, consumed)
             // Trim leading separator apostrophe if left behind
             while (composingBuffer.isNotEmpty() && composingBuffer[0] == '\'') {
@@ -650,6 +722,11 @@ class CatInputMethodService : InputMethodService() {
             if (mode == KeyboardLayoutMode.PINYIN_9) pinnedT9Syllable = null
             refreshCandidates()
         }
+    }
+
+    private fun learnZhuyin(last: Candidate) {
+        if (last.isEmoji) return
+        zhuyinEngine.recordSelection(selectedSteps.map { it.text to it.reading } + (last.text to last.reading))
     }
 
     private fun commitBestComposingIfNeeded() {
@@ -662,7 +739,9 @@ class CatInputMethodService : InputMethodService() {
         }
         val finalText = prefix + bestRest
         commitHostText(currentInputConnection, finalText)
-        if (currentCandidates.isNotEmpty() && !currentCandidates[0].isEmoji) {
+        if (container?.keyboardView?.getLayoutMode() == KeyboardLayoutMode.ZHUYIN) {
+            currentCandidates.firstOrNull()?.let { learnZhuyin(it) }
+        } else if (currentCandidates.isNotEmpty() && !currentCandidates[0].isEmoji) {
             val rawAll = selectedSteps.joinToString("") { it.consumedRaw } + composingBuffer.toString()
             pinyinEngine.recordSelection(
                 word = currentCandidates[0].text,

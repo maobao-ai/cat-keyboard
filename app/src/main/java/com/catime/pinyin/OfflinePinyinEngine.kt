@@ -2,6 +2,7 @@ package com.catime.pinyin
 
 import android.content.Context
 import com.catime.cat.CatSkinStore
+import com.catime.zhuyin.ZhuyinSymbols
 import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.DataInputStream
@@ -13,7 +14,8 @@ import kotlin.math.min
 data class Candidate(
     val text: String,
     val consumedLen: Int,
-    val isEmoji: Boolean = false
+    val isEmoji: Boolean = false,
+    val reading: String = "" // toned Zhuyin syllables joined by ' (Zhuyin keyboard only)
 )
 
 data class T9QueryResult(
@@ -147,6 +149,7 @@ class OfflinePinyinEngine(context: Context) {
         val now = System.currentTimeMillis()
         val records = userStore.loadAllWords()
         for (rec in records) {
+            if (ZhuyinSymbols.isLetter(rec.pinyin[0])) continue // belongs to the Zhuyin keyboard
             val boost = userStore.computeWordBoost(rec.count, rec.lastUsedMs, now)
             val prevBoost = newWordBoost[rec.word] ?: 0
             if (boost > prevBoost) newWordBoost[rec.word] = boost
@@ -499,6 +502,7 @@ class OfflinePinyinEngine(context: Context) {
     }
 
     fun normalizeCanonicalSyllable(raw: String): String? {
+        if (ZhuyinSymbols.isSyllable(raw)) return raw // Zhuyin rows of a backup or word pack
         ensureLoaded()
         val s = raw.lowercase().replace("ü", "v")
         val id = lookupSyllableId(s)
