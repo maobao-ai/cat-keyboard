@@ -1,0 +1,50 @@
+name: Publish Android GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.1.0)"
+        required: true
+        default: "v1.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create or update GitHub Release with signed APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          APK="releases/CatKeyboard-${TAG}.apk"
+          if [ ! -f "$APK" ]; then
+            APK=$(ls -t releases/*.apk | head -n 1)
+          fi
+          echo "Publishing $APK to GitHub Release $TAG"
+          NOTES="### 🐱 Cat Keyboard (${TAG}) — Android Release
+
+          - **85,000+ Offline Lexicon & DAG/Viterbi Continuous Typing**: full-sentence decoding for 26-Key & 9-Grid T9, dynamic abbreviations (简拼/混拼), and typo tolerance.
+          - **On-Device SQLite Self-Learning**: learns personal words & bigrams locally with time-decay; long-press candidates to demote; supports offline Rime \`.dict.yaml\` / \`.tsv\` import & backup.
+          - **Sogou-Style Clipboard + Quick Phrases**: on-device clipboard history (pin/batch-delete/clear) and custom quick phrases.
+          - **4-Group Fuzzy Pinyin & 180-Candidate Grid**: configurable flat/retroflex, nasal, n/l, f/h fuzzy groups and expandable 4-column candidate sheet.
+          - **Zero Internet Permission & Apache-2.0 Open Source**: 100% offline, 4 animated vector cats, ~5.6 MB signed APK.
+
+          Install directly over previous versions (Android 7.0+ / API 24+)."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "Cat Keyboard ${TAG} (Android)" \
+              --notes "$NOTES"
+          fi
