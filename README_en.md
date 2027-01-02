@@ -1,4 +1,4 @@
-# 🐱 MaobaoCat — Offline Cat Keyboard (Android)
+# 🐱 Cat Keyboard (`猫咪输入法` — Offline Cat Keyboard for Android)
 
 [简体中文](README.md) | **English** | [日本語](README_ja.md)
 
@@ -118,4 +118,4 @@ cd cat-keyboard
 ## 📄 License & Brand Notice
 
 - Source code in this repository is licensed under the [Apache License 2.0](LICENSE). Attribution notices are listed in [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (and bundled in-app under **Licenses**).
-- **Trademarks & Brand Assets (All Rights Reserved)**: The names "MaobaoCat", "猫包输入法", "Maobao AI", the official App Icon, and `@maobao_ai` branding are not covered by the Apache-2.0 code license and may not be used to impersonate the official app on app stores or other distribution channels.
+- **Trademarks & Brand Assets (All Rights Reserved)**: The names "Cat Keyboard", "CatMi", "MaobaoCat", "猫咪输入法", "猫包输入法", "Maobao AI", the official App Icon, and `@maobao_ai` branding are not covered by the Apache-2.0 code license and may not be used to impersonate the official app on app stores or other distribution channels.

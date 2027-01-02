@@ -1,4 +1,4 @@
-# 🐱 猫包输入法 (`MaobaoCat` - Offline Cat Keyboard)
+# 🐱 猫咪输入法 (`Cat Keyboard` · `MaobaoCat`)
 
 **简体中文** | [English](README_en.md) | [日本語](README_ja.md)
 
@@ -11,7 +11,7 @@
 
 ## 🛡️ 原生系统输入法设计
 
-猫包输入法直接以 Android 原生系统输入法架构实现：
+猫咪输入法直接以 Android 原生系统输入法架构实现：
 
 - **无需无障碍高危权限**：不申请 `AccessibilityService`、不申请悬浮窗、不申请 `INTERNET` 联网权限，彻底杜绝权限焦虑。
 - **零延迟不断连**：猫爪物理引擎与键盘渲染在同一原生进程内同步触发，不被系统后台查杀断连。
@@ -65,9 +65,9 @@
 1. 前往 [Releases v1.1.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.1.0) 或直接下载正式签名包：
    - **APK 直装下载**：[CatKeyboard-v1.1.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.1.0/CatKeyboard-v1.1.0.apk)（约 5.6 MB · Android 7.0+ / API 24+）
 2. 在安卓手机上点击安装（若系统提示未知来源，允许安装即可）。
-3. 打开 **「猫包输入法」** App：
-   - **第 1 步**：点击「在系统设置中开启」，打开「猫包输入法」开关。
-   - **第 2 步**：返回 App 后第 2 步自动亮起，点击「切换为猫包输入法」选中即可。
+3. 打开 **「猫咪输入法」** App（如安装旧版/当前包内显示为「猫包输入法」亦为同一应用）：
+   - **第 1 步**：点击「在系统设置中开启」，打开开关。
+   - **第 2 步**：返回 App 后第 2 步自动亮起，点击「切换输入法」选中即可。
 4. 直接在首页「即时手感测试区」（含普通框与密码防窥框）或微信、备忘录等任意 App 中开始打字！
 
 ---
@@ -118,4 +118,4 @@ cd cat-keyboard
 ## 📄 开源协议与品牌声明
 
 - 本仓库源代码采用 [Apache License 2.0](LICENSE) 开源协议；归属声明见 [NOTICE](NOTICE)，第三方离线词库与依赖库合规致谢详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（同时内置于 App 首页「开源许可」弹窗）。
-- **商标与品牌资产保留所有权利**：「MaobaoCat」「猫包输入法」「Maobao AI」、官方 App 图标及 `@maobao_ai` 品牌标识不属于开源授权范围，禁止未经许可用于冒充官方应用分发或上架应用商店。
+- **商标与品牌资产保留所有权利**：「猫咪输入法」「猫包输入法」「MaobaoCat」「Maobao AI」、官方 App 图标及 `@maobao_ai` 品牌标识不属于开源授权范围，禁止未经许可用于冒充官方应用分发或上架应用商店。

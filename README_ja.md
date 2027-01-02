@@ -1,4 +1,4 @@
-# 🐱 猫キーボード（`MaobaoCat` - Offline Cat Keyboard）
+# 🐱 猫キーボード（`Cat Keyboard` · `MaobaoCat`）
 
 [简体中文](README.md) | [English](README_en.md) | **日本語**
 
@@ -65,9 +65,9 @@ Android の純正システム入力方式（`InputMethodService`）として直�
 1. [Releases v1.1.0](https://github.com/maobao-ai/cat-keyboard/releases/tag/v1.1.0) または [maobaoai.com](https://maobaoai.com) から公式署名済み APK をダウンロード：
    - **直接ダウンロード**：[CatKeyboard-v1.1.0.apk](https://github.com/maobao-ai/cat-keyboard/releases/download/v1.1.0/CatKeyboard-v1.1.0.apk)（約 5.6 MB · Android 7.0+ / API 24+）
 2. Android 端末でタップしてインストールします。
-3. **「猫包输入法 (MaobaoCat)」** アプリを開き、案内に沿って 2 ステップで有効化：
-   - **ステップ 1**：システム設定で「猫包输入法」をオンにする
-   - **ステップ 2**：入力方式を「猫包输入法」に切り替える
+3. **「猫咪输入法 (Cat Keyboard)」** アプリを開き、案内に沿って 2 ステップで有効化：
+   - **ステップ 1**：システム設定でキーボードをオンにする
+   - **ステップ 2**：入力方式を切り替えて選択する
 4. ホーム画面の試し打ちエリア（通常欄＆パスワード目隠し欄）や、お好みのアプリですぐに使い始められます。
 
 ---
@@ -84,4 +84,4 @@ Android の純正システム入力方式（`InputMethodService`）として直�
 ## 📄 ライセンスとブランド表記
 
 - 本リポジトリのソースコードは [Apache License 2.0](LICENSE) で公開されています。帰属表記は [NOTICE](NOTICE)、サードパーティ辞書およびライブラリのライセンス表記は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) をご覧ください。
-- **商標・ブランド資産の権利留保**：「MaobaoCat」「猫包输入法」「Maobao AI」、公式アプリアイコン、および `@maobao_ai` ブランド表記は Apache-2.0 の許諾対象外であり、無断で公式アプリになりすまして各アプリストアへ公開・配布することを禁じます。
+- **商標・ブランド資産の権利留保**：「猫咪输入法」「猫包输入法」「MaobaoCat」「Maobao AI」、公式アプリアイコン、および `@maobao_ai` ブランド表記は Apache-2.0 の許諾対象外であり、無断で公式アプリになりすまして各アプリストアへ公開・配布することを禁じます。
