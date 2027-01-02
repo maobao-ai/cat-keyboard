@@ -9,9 +9,9 @@
 
 ---
 
-## 🛡️ Why a Native IME (Not a Floating Accessibility Overlay)?
+## 🛡️ Native System IME Architecture
 
-Unlike third-party floating cat overlays that rely on high-risk Accessibility permissions, MaobaoCat is built from the ground up as a real native Android IME:
+MaobaoCat is built natively as an Android system IME:
 
 - **No High-Risk Accessibility Permission**: Zero `AccessibilityService`, zero system overlay permission, and zero `INTERNET` permission.
 - **Zero Lag & Never Disconnects**: Cat physics and key input run synchronously in the same native IME process — never killed in the background.
